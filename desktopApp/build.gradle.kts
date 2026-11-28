@@ -18,7 +18,14 @@ kotlin {
 
 dependencies {
     implementation(project(":shared"))
+    implementation(libs.compose.material3)
     implementation(compose.desktop.currentOs)
+    testImplementation(kotlin("test"))
+    testImplementation(libs.compose.ui.test)
+}
+
+tasks.withType<Test>().configureEach {
+    testLogging { events("passed", "skipped", "failed") }
 }
 
 val appVersion = providers.gradleProperty("fountain.versionName").get()

@@ -31,8 +31,16 @@ kotlin {
         }
     }
 
+    // Keeps the standard iOS source sets while adding one shared by the two JVM targets.
+    applyDefaultHierarchyTemplate()
+
     sourceSets {
+        val jvmShared by creating { dependsOn(commonMain.get()) }
+        androidMain.get().dependsOn(jvmShared)
+        jvmMain.get().dependsOn(jvmShared)
+
         commonMain.dependencies {
+            api(libs.kotlinx.coroutines.core)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)
@@ -43,6 +51,11 @@ kotlin {
             implementation(kotlin("test"))
         }
     }
+}
+
+// Prints each test result, so CI logs show what actually ran.
+tasks.withType<Test>().configureEach {
+    testLogging { events("passed", "skipped", "failed") }
 }
 
 compose.resources {

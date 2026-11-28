@@ -26,6 +26,11 @@ android {
         }
     }
 
+    lint {
+        // Also writes a plain-text report, which the workflow prints into the log.
+        textReport = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

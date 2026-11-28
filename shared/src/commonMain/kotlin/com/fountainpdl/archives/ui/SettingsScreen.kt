@@ -1,0 +1,150 @@
+package com.fountainpdl.archives.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.fountainpdl.archives.app.AppController
+import com.fountainpdl.archives.app.AppUiState
+import com.fountainpdl.archives.core.model.PlatformInfo
+import com.fountainpdl.archives.core.settings.Accent
+import com.fountainpdl.archives.core.settings.ThemeMode
+import com.fountainpdl.archives.core.settings.ViewMode
+import com.fountainpdl.archives.core.storage.FullAccess
+import com.fountainpdl.archives.core.storage.SortField
+
+@Composable
+internal fun SettingsScreen(
+    state: AppUiState,
+    controller: AppController,
+    actions: PlatformActions,
+    platform: PlatformInfo,
+    versionName: String,
+) {
+    val settings = state.settings
+    val listing = settings.listing
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Settings")
+        Box(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SectionCard("Appearance") {
+                    Choices("Theme", ThemeMode.entries, settings.theme, { it.label }) { choice ->
+                        controller.updateSettings { it.copy(theme = choice) }
+                    }
+                    Choices("Accent colour", Accent.entries, settings.accent, { it.label }) { choice ->
+                        controller.updateSettings { it.copy(accent = choice) }
+                    }
+                }
+                SectionCard("Browsing") {
+                    Choices("View", ViewMode.entries, settings.viewMode, { it.label }) { choice ->
+                        controller.updateSettings { it.copy(viewMode = choice) }
+                    }
+                    Choices("Sort by", SortField.entries, listing.sortField, { it.label }) { choice ->
+                        controller.updateSettings { it.copy(listing = it.listing.copy(sortField = choice)) }
+                    }
+                    Toggle("Ascending order", listing.ascending) { on ->
+                        controller.updateSettings { it.copy(listing = it.listing.copy(ascending = on)) }
+                    }
+                    Toggle("Folders first", listing.foldersFirst) { on ->
+                        controller.updateSettings { it.copy(listing = it.listing.copy(foldersFirst = on)) }
+                    }
+                    Toggle("Show hidden files", listing.showHidden) { on ->
+                        controller.updateSettings { it.copy(listing = it.listing.copy(showHidden = on)) }
+                    }
+                    Toggle("Show file extensions", settings.showExtensions) { on ->
+                        controller.updateSettings { it.copy(showExtensions = on) }
+                    }
+                }
+                SectionCard("Home screen") {
+                    settings.dashboard.forEachIndexed { index, entry ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) {
+                                Toggle(entry.section.label, entry.visible) { on ->
+                                    controller.updateSettings { it.setDashboardVisible(entry.section, on) }
+                                }
+                            }
+                            IconAction(FountainIcons.Up, "Move ${entry.section.label} up", enabled = index > 0) {
+                                controller.updateSettings { it.moveDashboardSection(entry.section, -1) }
+                            }
+                            IconAction(
+                                FountainIcons.Down,
+                                "Move ${entry.section.label} down",
+                                enabled = index < settings.dashboard.lastIndex,
+                            ) {
+                                controller.updateSettings { it.moveDashboardSection(entry.section, 1) }
+                            }
+                        }
+                    }
+                }
+                SectionCard("Storage access and privacy") {
+                    Text(
+                        when (state.storage.fullAccess) {
+                            FullAccess.GRANTED -> "File access is allowed. You can withdraw it in system settings."
+                            FullAccess.NOT_GRANTED -> "File access is off. Only added folders and app files can be browsed."
+                            FullAccess.NOT_APPLICABLE -> "The app can read what your user account can read."
+                        },
+                    )
+                    AccessButtons(actions, showFullAccess = state.storage.fullAccess != FullAccess.NOT_APPLICABLE)
+                    SupportingText(
+                        "This version only reads file and folder listings. It does not change your files, " +
+                            "and it contains no advertising, analytics or network features.",
+                    )
+                }
+                SectionCard("About") {
+                    Text("Fountain Archives $versionName")
+                    Text("${platform.kind.label}: ${platform.osDescription}")
+                    SupportingText("By FountainPDL. Archive tools and file operations are not included yet.")
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> Choices(title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    SupportingText(title)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { option ->
+            FilterChip(selected = option == selected, onClick = { onSelect(option) }, label = { Text(label(option)) })
+        }
+    }
+}
+
+@Composable
+private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}

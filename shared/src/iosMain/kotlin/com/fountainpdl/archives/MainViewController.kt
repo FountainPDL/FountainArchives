@@ -1,19 +1,65 @@
 package com.fountainpdl.archives
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.window.ComposeUIViewController
+import com.fountainpdl.archives.app.AppController
 import com.fountainpdl.archives.core.model.PlatformInfo
 import com.fountainpdl.archives.core.model.PlatformKind
+import com.fountainpdl.archives.core.settings.AppSettings
+import com.fountainpdl.archives.core.settings.SettingsStore
+import com.fountainpdl.archives.core.storage.FileRef
+import com.fountainpdl.archives.core.storage.ListResult
+import com.fountainpdl.archives.core.storage.StorageGateway
+import com.fountainpdl.archives.core.storage.StorageLocation
+import com.fountainpdl.archives.core.storage.StorageSnapshot
 import com.fountainpdl.archives.ui.FountainApp
+import com.fountainpdl.archives.ui.PlatformActions
 import platform.UIKit.UIDevice
 import platform.UIKit.UIViewController
 
-/** Entry point for a future Xcode host app. No Xcode project is included yet. */
+/**
+ * Entry point for a future Xcode host app. No Xcode project is included yet, and iOS
+ * storage access is not implemented: no locations are listed and settings are not saved.
+ */
 fun mainViewController(versionName: String): UIViewController = ComposeUIViewController {
+    val scope = rememberCoroutineScope()
+    val controller = remember { AppController(NoStorage, SessionSettings(), scope) }
     FountainApp(
+        controller = controller,
+        actions = NoActions,
         platform = PlatformInfo(
             kind = PlatformKind.IOS,
             osDescription = "${UIDevice.currentDevice.systemName} ${UIDevice.currentDevice.systemVersion}",
         ),
         versionName = versionName,
     )
+}
+
+private object NoStorage : StorageGateway {
+    override suspend fun snapshot() = StorageSnapshot()
+
+    override suspend fun list(folder: FileRef): ListResult = ListResult.Failed("Not available on iOS yet")
+}
+
+private class SessionSettings : SettingsStore {
+    private var settings = AppSettings()
+
+    override fun load() = settings
+
+    override fun save(settings: AppSettings) {
+        this.settings = settings
+    }
+}
+
+private object NoActions : PlatformActions {
+    override val canAddFolders = false
+
+    override fun addFolder() = Unit
+
+    override fun forgetFolder(location: StorageLocation) = Unit
+
+    override fun requestFullAccess() = Unit
+
+    override fun formatDateTime(millis: Long) = ""
 }

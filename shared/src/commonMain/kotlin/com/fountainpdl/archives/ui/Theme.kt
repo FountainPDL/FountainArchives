@@ -4,88 +4,102 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import com.fountainpdl.archives.core.settings.Accent
+import com.fountainpdl.archives.core.settings.ThemeMode
 
-enum class ThemeMode(val label: String) {
-    SYSTEM("System"),
-    LIGHT("Light"),
-    DARK("Dark"),
-    AMOLED("AMOLED");
+/** Fountain design tokens: one tonal pair per accent over violet-tinted neutrals. */
+private class AccentTones(
+    val light: Color,
+    val lightContainer: Color,
+    val onLightContainer: Color,
+    val dark: Color,
+    val onDark: Color,
+    val darkContainer: Color,
+)
 
-    fun isDark(systemDark: Boolean): Boolean = when (this) {
-        SYSTEM -> systemDark
-        LIGHT -> false
-        DARK, AMOLED -> true
-    }
+private fun tones(accent: Accent): AccentTones = when (accent) {
+    Accent.VIOLET -> AccentTones(
+        Color(0xFF6D1BD1), Color(0xFFEBDDFF), Color(0xFF2A0A5E),
+        Color(0xFFCFA9FF), Color(0xFF2A0A5E), Color(0xFF4A148C),
+    )
+    Accent.MAGENTA -> AccentTones(
+        Color(0xFF9C1FA8), Color(0xFFFFD6FB), Color(0xFF37003D),
+        Color(0xFFF3A8F7), Color(0xFF4A0550), Color(0xFF6E1478),
+    )
+    Accent.BLUE -> AccentTones(
+        Color(0xFF2457C5), Color(0xFFDAE2FF), Color(0xFF001849),
+        Color(0xFFB1C5FF), Color(0xFF002C70), Color(0xFF123F96),
+    )
+    Accent.TEAL -> AccentTones(
+        Color(0xFF006B62), Color(0xFFA6F2E6), Color(0xFF00201D),
+        Color(0xFF7FD8CC), Color(0xFF003732), Color(0xFF005049),
+    )
+    Accent.AMBER -> AccentTones(
+        Color(0xFF7F5700), Color(0xFFFFDEA8), Color(0xFF281800),
+        Color(0xFFF6BD48), Color(0xFF432C00), Color(0xFF604100),
+    )
 }
 
-/** Fountain design tokens, drawn from the violet and silver logo. */
-private object Palette {
-    val Violet = Color(0xFF6D1BD1)
-    val VioletBright = Color(0xFFCFA9FF)
-    val VioletDeep = Color(0xFF2A0A5E)
-    val VioletMist = Color(0xFFEBDDFF)
-    val Magenta = Color(0xFF9C1FA8)
-    val MagentaBright = Color(0xFFF3A8F7)
-    val Night = Color(0xFF0F0A19)
-    val NightRaised = Color(0xFF1B142A)
-    val NightHigh = Color(0xFF2A2140)
-    val Silver = Color(0xFFEDE8F5)
-    val Paper = Color(0xFFFCF8FF)
-    val PaperRaised = Color(0xFFF2EBFA)
-    val Ink = Color(0xFF1C1626)
-}
+private val Night = Color(0xFF0F0A19)
+private val Silver = Color(0xFFEDE8F5)
+private val Paper = Color(0xFFFCF8FF)
+private val Ink = Color(0xFF1C1626)
 
-private val LightColors = lightColorScheme(
-    primary = Palette.Violet,
+private fun lightScheme(accent: AccentTones): ColorScheme = lightColorScheme(
+    primary = accent.light,
     onPrimary = Color.White,
-    primaryContainer = Palette.VioletMist,
-    onPrimaryContainer = Palette.VioletDeep,
-    secondary = Palette.Magenta,
+    primaryContainer = accent.lightContainer,
+    onPrimaryContainer = accent.onLightContainer,
+    secondary = accent.light,
     onSecondary = Color.White,
-    secondaryContainer = Palette.VioletMist,
-    onSecondaryContainer = Palette.VioletDeep,
-    background = Palette.Paper,
-    onBackground = Palette.Ink,
-    surface = Palette.Paper,
-    onSurface = Palette.Ink,
-    surfaceVariant = Palette.PaperRaised,
+    secondaryContainer = accent.lightContainer,
+    onSecondaryContainer = accent.onLightContainer,
+    background = Paper,
+    onBackground = Ink,
+    surface = Paper,
+    onSurface = Ink,
+    surfaceVariant = Color(0xFFF2EBFA),
     onSurfaceVariant = Color(0xFF4B4358),
-    surfaceContainer = Palette.PaperRaised,
+    surfaceContainerLow = Color(0xFFF6F0FC),
+    surfaceContainer = Color(0xFFF2EBFA),
     surfaceContainerHigh = Color(0xFFEBE2F6),
     surfaceContainerHighest = Color(0xFFE4DAF1),
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Palette.VioletBright,
-    onPrimary = Palette.VioletDeep,
-    primaryContainer = Color(0xFF4A148C),
-    onPrimaryContainer = Palette.VioletMist,
-    secondary = Palette.MagentaBright,
-    onSecondary = Color(0xFF4A0550),
-    secondaryContainer = Color(0xFF3D2366),
-    onSecondaryContainer = Palette.VioletMist,
-    background = Palette.Night,
-    onBackground = Palette.Silver,
-    surface = Palette.Night,
-    onSurface = Palette.Silver,
-    surfaceVariant = Palette.NightRaised,
+private fun darkScheme(accent: AccentTones): ColorScheme = darkColorScheme(
+    primary = accent.dark,
+    onPrimary = accent.onDark,
+    primaryContainer = accent.darkContainer,
+    onPrimaryContainer = accent.lightContainer,
+    secondary = accent.dark,
+    onSecondary = accent.onDark,
+    secondaryContainer = accent.darkContainer,
+    onSecondaryContainer = accent.lightContainer,
+    background = Night,
+    onBackground = Silver,
+    surface = Night,
+    onSurface = Silver,
+    surfaceVariant = Color(0xFF1B142A),
     onSurfaceVariant = Color(0xFFCBC2DA),
-    surfaceContainer = Palette.NightRaised,
+    surfaceContainerLow = Color(0xFF161021),
+    surfaceContainer = Color(0xFF1B142A),
     surfaceContainerHigh = Color(0xFF221A34),
-    surfaceContainerHighest = Palette.NightHigh,
+    surfaceContainerHighest = Color(0xFF2A2140),
 )
 
-private val AmoledColors = DarkColors.copy(
-    background = Color.Black,
-    surface = Color.Black,
-    surfaceVariant = Color(0xFF100C18),
-    surfaceContainer = Color(0xFF0C0912),
-    surfaceContainerHigh = Color(0xFF130F1D),
-    surfaceContainerHighest = Color(0xFF1A1427),
-)
-
-fun fountainColorScheme(mode: ThemeMode, systemDark: Boolean): ColorScheme = when {
-    mode == ThemeMode.AMOLED -> AmoledColors
-    mode.isDark(systemDark) -> DarkColors
-    else -> LightColors
+fun fountainColorScheme(mode: ThemeMode, accent: Accent, systemDark: Boolean): ColorScheme {
+    val tones = tones(accent)
+    return when {
+        mode == ThemeMode.AMOLED -> darkScheme(tones).copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceVariant = Color(0xFF100C18),
+            surfaceContainerLow = Color(0xFF08060C),
+            surfaceContainer = Color(0xFF0C0912),
+            surfaceContainerHigh = Color(0xFF130F1D),
+            surfaceContainerHighest = Color(0xFF1A1427),
+        )
+        mode.isDark(systemDark) -> darkScheme(tones)
+        else -> lightScheme(tones)
+    }
 }

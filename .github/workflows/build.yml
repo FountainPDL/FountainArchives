@@ -44,6 +44,11 @@ jobs:
         run: gradle :androidApp:assembleDebug --stacktrace 2>&1 | tee build-logs/assemble.log
       - name: Android lint
         run: gradle :androidApp:lintDebug --stacktrace 2>&1 | tee build-logs/lint.log
+      - name: Show lint findings
+        if: always()
+        run: find androidApp/build -name 'lint-results*.txt' -exec cat {} +
+      - name: Desktop interface test
+        run: gradle :desktopApp:test --stacktrace 2>&1 | tee build-logs/ui-test.log
       - name: Upload APK
         uses: actions/upload-artifact@v6
         with:
