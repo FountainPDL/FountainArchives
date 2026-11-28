@@ -1,0 +1,15 @@
+.gradle/
+build/
+build-logs/
+.kotlin/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+# Never commit signing material
+*.jks
+*.keystore
+keystore.properties
+*.apk
+*.aab

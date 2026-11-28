@@ -1,0 +1,584 @@
+FOUNTAIN ARCHIVES — MASTER DEVELOPMENT PROMPT
+CROSS-PLATFORM FILE MANAGER • ARCHIVE MANAGER • KOTLIN MULTIPLATFORM • TERMUX • GITHUB ACTIONS
+
+ROLE
+Act as a senior cross-platform software architect, Kotlin Multiplatform engineer, UX designer, security engineer, and build/release engineer. Build Fountain Archives: a premium-grade cross-platform file manager and archive utility that combines and expands on the practical capabilities of Android Files, 7-Zip, and ZArchiver. Deliver a complete, working application—not a mockup, a tutorial, a prototype, or a collection of disconnected screens.
+
+PROJECT IDENTITY
+App name: Fountain Archives
+Suggested package/namespace: com.fountainpdl.archives (keep consistent throughout)
+Platform: Android
+Language: Pure Kotlin only for application code
+UI: Jetpack Compose with Material 3
+Build: Gradle Kotlin DSL
+Repository: GitHub; cloud builds through GitHub Actions
+Developer workflow: Android phone using Termux, shell scripts, ZIP packages, git and GitHub Actions. Do not assume the developer can build locally or use a PC. Do not require Android Studio or local Gradle builds.
+Brand: FountainPDL
+Design: polished, modern, premium, adaptable light/dark themes, elegant motion, strong information hierarchy, optionally AMOLED dark mode. Use a distinct Fountain Archives identity, not a clone of another app.
+
+CORE DEVELOPMENT RULES
+1. All app source code must be Kotlin. Do not use Java for application code.
+2. Kotlin DSL for Gradle build files (.gradle.kts).
+3. Use Kotlin Multiplatform and shared Kotlin code for core logic, models, repositories, archive operations where library compatibility allows, operation queues, search logic, and shared UI where Compose Multiplatform supports it. Implement platform-specific adapters using Kotlin for platform APIs (Android, JVM desktop, and Kotlin/Native/iOS as needed). No hand-written C/C++/NDK implementation. If a dependency internally relies on native components, document it and avoid it when a Kotlin-compatible alternative meets the requirement. Do not falsely claim identical feature support across platforms; document and implement platform-specific limitations.
+4. Do not create fake functionality, decorative buttons with no action, placeholder screens, hard-coded sample file listings, or simulated operation results.
+5. Features must be implemented, tested where possible, and integrated into navigation. If an API or permission restricts a capability, explain the limitation in the UI and offer the supported alternative.
+6. Use current stable, mutually compatible Android, Kotlin, Compose, Gradle, and dependency versions at implementation time. Avoid obsolete APIs and deprecated configuration where possible.
+7. Respect each platform's permissions, filesystem sandboxing, storage APIs, SAF/document providers on Android, macOS/iOS security-scoped access where applicable, and OS-specific rules. Do not silently bypass security boundaries.
+8. Avoid data loss: require appropriate confirmation for destructive actions; implement cancellation, progress, recovery/error reporting and conflict resolution.
+9. Every delivered file must be complete. Do not send partial replacement files that require guessing missing sections.
+10. Keep architecture maintainable and modular. Avoid oversized monolithic files and unnecessary abstraction.
+11. Build and validate through GitHub Actions. Developer cannot rely on local compilation on their Android phone.
+12. Commit and push using Termux shell commands and scripts. Use ZIPs for full project transfer and large implementation stages; shell scripts for automated project setup or complete updates. Small changes can be delivered as complete EOF replacement commands.
+13. Never require nano or manual editing in a terminal editor. Prefer shell scripts and heredoc/EOF commands.
+14. Commands intended to run on Termux must be compatible with Android/Termux. Avoid /tmp assumptions; use accessible project paths and Downloads where appropriate.
+15. Keep a clear changelog, build log, test report and README.
+
+PRODUCT VISION
+Fountain Archives is the user's control center for files and archives on their Android device. It should be fast, intuitive for everyday use, but offer expert features for power users. It should combine browsing, storage discovery, file operations, archive creation/extraction, archive inspection, file sharing, batch operations, file security, and customization.
+
+DESIGN AND UX
+- Material 3 design system, responsive layouts, adaptive navigation.
+- A refined Fountain visual identity with a consistent icon set, typography, spacing, transitions and component design.
+- Light, dark, AMOLED-black, and system theme options.
+- Custom accent-color selection and optional dynamic color where supported.
+- Phone-first interface with responsive layouts for tablets/foldables.
+- Bottom navigation or adaptive navigation rail for primary destinations.
+- Keep the file list clean and information-dense without being cramped.
+- List, compact list, grid, large grid, details and thumbnail views.
+- Sort by name, extension/type, size, modified date, created date when available, and custom order where practical.
+- Sorting ascending/descending; folders-first toggle.
+- Breadcrumbs, navigation history, quick jump and path display.
+- Search field, search filters and search history.
+- Context menus, long-press selection, multi-select and selection toolbar.
+- Drag-and-drop where supported.
+- Keyboard support, accessibility labels, screen-reader support, focus management and contrast.
+- Show clear empty states, permission states, progress states, errors and success notifications.
+- Do not clutter the UI with advertisements or forced promotional content.
+- Provide customizable toolbar actions and navigation shortcuts.
+
+PRIMARY NAVIGATION
+Design a coherent main navigation including:
+- Home / dashboard
+- Internal storage
+- Recent
+- Categories
+- Images
+- Videos
+- Audio
+- Documents
+- Downloads
+- APKs / app packages
+- Archives
+- Favorites / bookmarks
+- Trash / recycle bin
+- Network / remote storage, if implemented
+- Settings
+- Storage analysis
+
+HOME DASHBOARD
+Create a useful home page with:
+- Storage usage summary and free space.
+- Internal storage and accessible external/USB storage cards.
+- Recently accessed files.
+- Favorites and pinned folders.
+- Quick access to Downloads, Documents, Images, Videos, Audio, APKs, Archives and large files.
+- Recent operation status and optional activity history.
+- Quick action buttons for New folder, Search, Compress, Extract, Copy, Move and cleanup tools.
+- A configurable dashboard: allow users to rearrange, hide or show sections.
+- Storage visualization that distinguishes used/free space and category totals where accurate. Do not imply inaccessible data is fully analyzed.
+
+FILE BROWSING
+- Browse accessible internal shared storage and user-selected directories.
+- Browse SD cards and removable storage through supported Android mechanisms.
+- SAF support for selecting directories, files, USB storage and locations that Android restricts.
+- Preserve SAF URI permissions when users explicitly grant persistent access.
+- Browse app-private directories belonging to this app.
+- Clearly explain that Android restricts access to other apps' private directories.
+- Directory breadcrumb navigation and back-navigation stack.
+- File/folder thumbnail previews when supported.
+- MIME type, extension, size, date, path/location and metadata.
+- Hidden-file visibility toggle for dotfiles and hidden items where accessible.
+- Show extension toggle and file-type icons.
+- File preview for images, text, common documents, audio, video and supported formats; use appropriate native intents or viewers for unsupported formats.
+- Image preview with zoom, rotate, share and optional basic image actions.
+- Audio/video preview with playback controls and metadata.
+- Text preview with encoding detection where practical, read-only by default, optional editor with safe save.
+- PDF viewing through a compatible Android component/library, without pretending to support formats that cannot be opened.
+- File properties / details panel with path, size, timestamps, MIME type, extension, hashes and permissions where obtainable.
+- Folder size calculation as an asynchronous operation, cancellable, with progress and clearly marked estimates.
+- Directory refresh, rescan and robust handling of inaccessible items.
+
+FILE OPERATIONS
+Implement reliable:
+- Copy
+- Move
+- Rename
+- Delete
+- Restore from trash
+- Permanently delete
+- Create folder
+- Create file for supported types
+- Select all / invert / clear selection
+- Batch copy/move/delete/rename where sensible
+- Share
+- Open with
+- Send to
+- Set image as wallpaper where Android supports it
+- Create shortcuts where supported
+- Bookmark/favorite
+- Pin folder to home
+- Add files to operation queue
+- Duplicate file/folder
+- Compare files by metadata and optional hash
+- Calculate size
+- Generate checksum
+- Change file extension with warning
+- Manage file associations/open-with choices where Android permits
+- Copy file path or URI when meaningful
+- Copy file name
+- Copy file details
+- Batch rename with patterns, sequence numbers, prefix/suffix, replacement, extension rules and preview
+- Batch file categorization and sorting
+- Move files into newly created destination folders
+- Undo/recovery for supported operations
+
+OPERATION ENGINE
+Implement a dedicated operation engine, not ad hoc logic scattered through UI components.
+- Queue and manage multiple operations.
+- Progress percentage, bytes transferred, current item and total items.
+- Cancel, pause/resume where technically safe, retry and dismiss.
+- Handle large files and directory trees without blocking UI.
+- Use Kotlin coroutines, structured concurrency and suitable dispatchers.
+- Stream data instead of loading huge files into memory.
+- Progress aggregation for multi-file tasks.
+- Detect conflicts: replace, skip, rename, keep both, compare and cancel.
+- Handle partial failures and report exactly which items failed.
+- Preserve timestamps and attributes when supported.
+- Handle interrupted operations safely.
+- Use checks for free space when feasible.
+- Use atomic or staged writes where possible to reduce corruption risk.
+- Avoid accidental recursive copying into the source directory.
+- Prevent path traversal and malicious archive paths.
+- Provide an operation history with details and optional clearing.
+- Add safeguards for operations on very large selections.
+- Respect SAF and document provider semantics, which may differ from filesystem operations.
+- Make no false promises of atomicity on providers that do not support it.
+
+ARCHIVE MANAGEMENT — CORE FEATURE
+Make archive management one of the application's strongest features, comparable in depth and usability to ZArchiver and 7-Zip.
+
+ARCHIVE FORMATS
+Support, according to the selected compatible library and platform capabilities:
+- ZIP
+- 7z
+- TAR
+- TAR.GZ / TGZ
+- TAR.BZ2
+- TAR.XZ
+- GZIP
+- BZIP2
+- XZ
+- RAR extraction if a suitable lawful, compatible library supports it; clearly document limitations and do not claim RAR creation unless genuinely implemented.
+- Other formats only when fully implemented and tested.
+Show format support clearly in the app. Do not fake unsupported formats.
+
+ARCHIVE OPENING AND INSPECTION
+- Browse archive contents without extracting everything when the library supports it.
+- Nested archive browsing.
+- Archive file/folder hierarchy.
+- File sizes, compressed sizes where available, timestamps and type.
+- Total uncompressed size and archive size.
+- Compression ratio and entry count.
+- Preview supported entries directly from archive.
+- Search inside archive.
+- Sort archive entries.
+- Select individual entries or folders.
+- Extract selected entries.
+- Extract all.
+- Extract to current directory, a new directory, or a selected destination.
+- Preserve directory structure.
+- Show extraction progress.
+- Verify integrity when supported.
+- Report corrupt, unsupported, encrypted or incomplete archives accurately.
+- Avoid unsafe extraction paths (zip-slip/path traversal).
+- Handle duplicate names and conflicts safely.
+- Detect suspiciously large expansion ratios and warn about potential archive bombs.
+- Protect against malformed archives and memory exhaustion.
+- Do not automatically execute extracted files.
+
+ARCHIVE CREATION
+- Create ZIP and other formats supported by selected libraries.
+- Add selected files and folders to an archive.
+- Create archive from multiple selections.
+- Create archive from an entire directory.
+- Create archive with configurable destination, name and extension.
+- Compression-level selection where supported: store/no compression, fast, normal, maximum.
+- Archive format selection.
+- Preserve paths or flatten structure option.
+- Password protection and encryption when supported by the format/library. Explain that ZIP encryption types differ and that encryption support may vary. Prefer modern authenticated or robust encryption when the format and library support it; never label a non-encrypted archive as encrypted.
+- Password confirmation and optional password hint, with no password logging or storage by default.
+- Optional split archive volumes where supported.
+- Optional solid compression where supported by the selected format.
+- Archive creation progress, cancellation, retry and result summary.
+- Test archive after creation when possible.
+- Add files to an existing archive where library support allows, or transparently recreate it if appropriate.
+- Rename archive entries if supported.
+- Delete entries from archives if supported.
+- Avoid unsafe overwrite of source files.
+- Do not expose archive passwords in logs, analytics or crash reports.
+
+ARCHIVE UI
+- Archive creation wizard.
+- Extraction wizard.
+- Password prompt.
+- Conflict resolution dialog.
+- Archive details.
+- Archive contents screen.
+- Progress panel.
+- Results report.
+- Archive-specific context menu.
+- Favorites / recent archive list.
+- Archive settings.
+- Archive actions should be accessible from the general file browser context menu.
+
+STORAGE, CLEANUP AND ANALYSIS
+- Storage analyzer that scans accessible areas only.
+- Category usage: images, videos, audio, documents, APKs, archives, other, and folders where data is available.
+- Largest files and folders.
+- Duplicate-file detection with optional hashing and safeguards.
+- Empty folders finder.
+- Old or large files finder with configurable filters.
+- Downloads organizer.
+- File-type grouping and extension analysis.
+- Storage cleanup recommendations that are suggestions, not automatic deletion.
+- Storage scan progress, cancellation and results.
+- Clear limitations for scoped-storage or SAF areas.
+- No aggressive cleanup or deletion without user approval.
+
+TRASH / RECYCLE BIN
+- Optional app-managed trash for operations where the app can safely implement it.
+- Restore items to original locations when possible.
+- Resolve conflicts during restore.
+- Permanently delete selected/all trash entries.
+- Trash size and retention options.
+- Do not claim to intercept Android's system-wide deletion.
+- When SAF/provider trash behavior differs, communicate it.
+- Make trash implementation resilient to app restarts.
+
+SEARCH
+- Fast filename search across the current directory.
+- Global search within locations that the user has authorized.
+- Search by file type, extension, size, modified date and location.
+- Filter by images, video, audio, documents, archives, APKs, folders and other types.
+- Search hidden items when enabled.
+- Search inside text files and archives only when enabled and supported.
+- Recent search history and clear history.
+- Search results with multi-select and operations.
+- Avoid scanning unauthorized directories.
+- Respect cancellation and resource limits.
+
+APP / APK MANAGEMENT
+- List APK files and accessible package files.
+- APK details such as package name, version, version code, app label, SDK metadata and signing details where obtainable.
+- APK installation via Android's supported package-install flow and user confirmation.
+- Open Android's install interface rather than silently installing.
+- APK sharing, renaming, copying, moving, deleting, checksum and archive actions.
+- APK split packages: identify .apk, .apks, .xapk or other bundle formats, but only implement installation workflows when valid and supported. Explain limitations and use appropriate user-confirmed installation mechanisms.
+- Browse installed apps using PackageManager and supported APIs.
+- Installed app list with name, icon, package, size if obtainable and system/user classification.
+- Open app, view details in Android Settings, share APK only when Android APIs and policy allow.
+- App backup/export: explain and respect Android restrictions. Do not claim to back up private app data without root or supported APIs. Offer APK-only export where allowed.
+- App bundle / split APK export where available and permitted.
+- Do not attempt to bypass package installation security.
+
+NETWORK / REMOTE STORAGE — OPTIONAL PHASE
+Implement as a separate, well-defined module only after local operations and archives are stable.
+- SMB network shares.
+- FTP/FTPS if suitable maintained library and security design are available.
+- SFTP.
+- WebDAV.
+- Cloud storage providers through official APIs/SDKs only where feasible and authorized.
+- Connection profiles, secure credential storage, connection testing, browse, transfer, upload/download, rename, copy/move/delete where provider permits.
+- Network operation queue, retry, progress, cancellation.
+- Protect credentials with Android Keystore-backed encryption.
+- Never log passwords, tokens or private keys.
+- No unencrypted credential storage.
+- No pretending to support a protocol without actual working integration.
+- Explain security and compatibility limitations.
+
+SHARING AND CONNECTIVITY
+- Android Sharesheet integration.
+- Send multiple files.
+- Create sharing links only through actual supported external integrations, not locally fabricated links.
+- Nearby share should use Android's supported share mechanism where possible.
+- Optional QR representation of a supported shareable URI, with privacy safeguards.
+- File transfer between authorized destinations.
+- Handle MIME type and URI permissions correctly.
+
+SECURITY AND PRIVACY
+- Local-first. No account required for core file management.
+- No unnecessary telemetry, tracking, advertising or data collection.
+- Privacy policy clearly describe any optional online features.
+- Use least-privilege permissions.
+- Request permissions contextually and explain why.
+- Support SAF rather than request all-files access whenever possible.
+- Request MANAGE_EXTERNAL_STORAGE only if truly required for the intended functionality, justified, appropriate for the target Android version, and compliant with Play policy; do not make it mandatory for the basic app.
+- Avoid collecting personal file names or content remotely.
+- Do not store passwords unencrypted.
+- Use Android Keystore for sensitive credentials.
+- Prevent archive path traversal, symlink abuse where relevant, archive bombs, malformed inputs and untrusted content execution.
+- Never execute files extracted from archives.
+- Never silently overwrite important data.
+- Keep sensitive content out of logs.
+- Implement robust error handling and input validation.
+- No permission bypasses, root assumptions or hidden background scanning.
+
+SETTINGS
+- Theme: system, light, dark, AMOLED.
+- Accent color.
+- Layout style: list/grid/compact.
+- Thumbnail options.
+- Sort defaults and folders-first.
+- Show hidden files.
+- Show file extensions.
+- Default start location.
+- Storage permission / access manager.
+- Archive defaults: format, compression, destination, extraction behavior, overwrite rules.
+- Operation behavior: conflict resolution, confirmations, notifications.
+- Trash retention.
+- Search behavior.
+- Privacy.
+- Network connections and credential management if implemented.
+- File associations and preview preferences.
+- Dashboard customization.
+- About, version, licenses, changelog, diagnostics.
+- Export/import app settings when appropriate.
+
+NOTIFICATIONS
+- Notify for long-running operations where appropriate.
+- Progress, completion, failure, cancellation.
+- Notification controls where supported.
+- Respect Android notification permission.
+- Do not keep unnecessary background services running.
+- Use WorkManager or suitable platform mechanisms only when their behavior fits the task; foreground services only when permitted and justified.
+
+TECHNICAL ARCHITECTURE
+Use a clean, maintainable architecture, such as:
+- app/platform entry points: platform launchers, platform navigation setup, DI wiring, theme and application packaging.
+- core-ui: reusable Compose components, design system, icons, dialogs.
+- core-model: domain models, enums and shared types.
+- core-storage: portable storage abstraction, filesystem-safe access and metadata; platform-specific adapters for SAF, desktop filesystem, and iOS document access.
+- core-operations: operation engine, queues, progress and conflicts.
+- core-archive: archive abstractions, adapters and archive workflows.
+- feature-home.
+- feature-browser.
+- feature-search.
+- feature-preview.
+- feature-archive.
+- feature-storage-analysis.
+- feature-trash.
+- feature-apps.
+- feature-settings.
+- feature-network (optional).
+Use a sensible modularization strategy; modules can be consolidated when build complexity outweighs the benefit.
+
+Recommended patterns:
+- MVVM or similarly clear state-driven design.
+- Repository interfaces and implementations.
+- Kotlin coroutines and Flow.
+- Compose UI with immutable UI state.
+- ViewModels.
+- Dependency injection, preferably a simple maintainable setup such as Hilt or Koin if justified.
+- Room for persistent app data such as favorites, history, trash metadata, operation history, settings where appropriate.
+- DataStore for preferences.
+- Navigation Compose.
+- Platform storage APIs: Android SAF/document APIs, desktop filesystem APIs and iOS document-picker/security-scoped APIs where supported.
+- WorkManager for suitable persistent jobs.
+- Android Keystore for secrets.
+- Unit tests and instrumentation/UI tests where feasible.
+- Avoid dependency sprawl.
+- Keep all UI state and operation state well-defined.
+
+DATA MODEL EXAMPLES
+Define suitable models for:
+- FileItem: name, URI/path abstraction, type, MIME, size, timestamps, directory status, capabilities, metadata.
+- StorageLocation: display name, URI, type, permissions and availability.
+- OperationTask: id, operation type, source/destination, items, progress, status, errors and cancellation.
+- ConflictResolution: replace, skip, rename, keep-both, cancel.
+- ArchiveEntry: path, name, type, size, compressed size, timestamps, encryption state, capabilities.
+- ArchiveInfo: format, size, uncompressed size, entry count, integrity status and supported operations.
+- Favorite.
+- RecentItem.
+- TrashEntry.
+- SearchQuery and SearchFilter.
+- StorageAnalysisResult.
+- ConnectionProfile, only if network features are implemented.
+Ensure models correctly distinguish filesystem paths from SAF URIs; do not assume every item has a conventional absolute path.
+
+TESTING AND QUALITY
+- Unit test file operations and path safety.
+- Test copy/move/delete/rename, conflicts, cancellation and partial failures.
+- Test archive extraction and creation with valid, corrupt, encrypted, nested and malicious archives.
+- Test zip-slip protections and expansion-ratio safeguards.
+- Test large files and memory usage.
+- Test SAF/document providers where feasible.
+- Test permission-denied and revoked-permission scenarios.
+- Test Android version compatibility.
+- Test navigation and UI state.
+- Test search, sorting, filtering, batch selection.
+- Test recovery, trash and operation history.
+- Run lint and available Gradle checks in GitHub Actions.
+- Build debug APK and optionally release APK when signing is configured.
+- Do not hard-code secrets into repository or workflows.
+- Use GitHub Secrets for signing credentials, if release signing is enabled.
+- Keep the debug build available without release secrets.
+- Make build failure logs actionable.
+- Avoid warning suppression unless justified.
+- Add a versioning and release strategy.
+
+GITHUB ACTIONS
+Create complete workflow files:
+- .github/workflows/build.yml or build-apk.yml
+- Trigger on push, pull_request and workflow_dispatch.
+- Use a compatible JDK and Gradle setup.
+- Build debug APK with Gradle.
+- Run unit tests and lint/check tasks when practical.
+- Upload APK artifacts.
+- Upload test reports and build logs if appropriate.
+- Avoid committing generated secrets or keystore.
+- Pin or sensibly constrain action versions and maintain the workflow.
+- Make the workflow reliable for GitHub-hosted runners.
+- If a build fails, diagnose actual log output and provide a complete fix, not guesses.
+
+TERMUX / GITHUB WORKFLOW
+Assume the developer uses an Android phone, Termux, GitHub and GitHub Actions.
+- Deliver a complete initial project ZIP.
+- Deliver a setup/push shell script that initializes or prepares the repository, verifies required tools, sets up folders, and helps push to GitHub.
+- Use the user's existing GitHub repository when provided; otherwise ask for repo details only when needed.
+- GitHub CLI (gh) may be used if installed and authenticated; otherwise use git and explain the authentication path.
+- Provide Termux commands to install needed utilities, such as git, zip, unzip and gh when needed.
+- Use storage access setup as required (termux-setup-storage).
+- Do not assume local Android SDK or Gradle is installed.
+- Do not use /tmp as a required writable project path.
+- Use ~/projects or another writable location in Termux.
+- For generated scripts saved in shared storage, reference the Download folder appropriately.
+- Prefer robust shell scripts with set -eu, validation, clear messages and safe error handling.
+- Scripts must avoid destructive actions without confirmation and should not blindly overwrite existing repositories.
+- For project changes, provide complete replacement files or a self-contained update script.
+- For large updates, produce a downloadable .sh script rather than requiring copying a long block manually.
+- For small updates, give complete EOF commands.
+- Always explain the exact command to execute and where.
+- GitHub Actions should perform compilation; do not instruct the user to run Gradle builds locally.
+- Include commands for git status, commit, push and checking Actions status/logs.
+- Ensure the final workflow downloads the APK into an accessible place or provides clear GitHub artifact/release instructions.
+- Create an optional release workflow that can publish APKs to GitHub Releases when manually triggered or tagged, if appropriate.
+
+IMPLEMENTATION PLAN — WORK IN PHASES
+Do not attempt to implement every feature in a single unreviewable change. Build the app in coherent, functional stages. Each stage should leave the project buildable.
+
+Phase 0 — Cross-platform project foundation:
+- Establish Kotlin Multiplatform targets and Compose Multiplatform configuration for Android and desktop (Windows, Linux, macOS), with iOS support planned/configured as toolchain constraints allow.
+- Set up shared and platform source sets and define target-specific feature gaps.
+
+- Define scope, package, architecture, design tokens, module layout, dependencies and Android compatibility.
+- Create the complete project skeleton.
+- Create README, license choice placeholder, changelog, gitignore, Gradle files, manifest, icons and theme.
+- Set up GitHub Actions.
+- Produce project ZIP and Termux setup/push script.
+- Verify the first APK builds.
+
+Phase 1 — Shared UI shell and navigation:
+- Build shared Compose Multiplatform navigation and design system with adaptive mobile and desktop layouts.
+
+- Main navigation and home dashboard.
+- Theme system, settings foundation.
+- Storage permission and SAF onboarding.
+- Browser shell with list/grid and folder navigation.
+- Build and test.
+
+Phase 2 — File browsing:
+- Internal shared storage and user-granted SAF locations.
+- Breadcrumbs, sorting, filtering, thumbnails, hidden files, properties.
+- Categories, recent and favorites.
+- Search foundation.
+- Build and test.
+
+Phase 3 — File operations:
+- Copy, move, rename, create folder/file, delete, share, open-with.
+- Multi-select, conflict resolution, operation queue and progress.
+- Cancellations, error reporting and recovery.
+- Build and test.
+
+Phase 4 — Archive browsing and extraction:
+- Archive engine and supported formats.
+- Archive browsing, nested browsing, previews, search.
+- Extract all and selected items.
+- Destination selection, passwords where supported, conflict handling.
+- Integrity checks and malicious archive safeguards.
+- Build and test.
+
+Phase 5 — Archive creation and management:
+- Compression wizard, format selection, compression levels, password options.
+- Add to archive, archive management and entry actions as supported.
+- Split/solid options only where genuinely supported.
+- Build and test.
+
+Phase 6 — Preview and file utilities:
+- Image, audio, video, text and PDF previews.
+- Metadata, checksums, file properties.
+- Batch rename.
+- Build and test.
+
+Phase 7 — Storage tools:
+- Storage analyzer, large files, duplicates, empty folders and cleanup suggestions.
+- Trash/recycle bin.
+- Build and test.
+
+Phase 8 — APK/app management:
+- APK inspection and supported installation flows.
+- Installed app browsing and allowed APK export.
+- Split/bundle workflows only when supported.
+- Build and test.
+
+Phase 9 — Optional network and cloud:
+- SMB, SFTP, WebDAV, FTP/FTPS and cloud providers, individually scoped and evaluated.
+- Credential protection, transfer queue, progress and retries.
+- Do not compromise local app stability to rush this phase.
+
+Phase 10 — Polish and release:
+- Accessibility, responsive layouts, animations, performance, edge cases.
+- Security review, tests, lint and compatibility.
+- App icon, splash screen, screenshots and README.
+- Versioned GitHub releases and APK artifacts.
+- User-facing changelog and known limitations.
+
+DELIVERABLES
+At each phase, provide:
+1. A concise description of what was implemented.
+2. The full updated project or a complete update ZIP/script when changes are substantial.
+3. Exact Termux commands to apply the changes and push them to GitHub.
+4. The GitHub Actions workflow result and artifact instructions, based on actual available evidence.
+5. Tests performed and any unverified areas.
+6. Known limitations and next phase.
+7. No incomplete source fragments or missing files.
+
+FINAL ACCEPTANCE CRITERIA
+Fountain Archives must:
+- Launch reliably on supported target platforms and have a polished Compose Multiplatform interface with platform-appropriate adaptation.
+- Browse user-accessible storage and SAF locations.
+- Provide meaningful file management and batch operations.
+- Implement a real operation queue with progress and cancellation.
+- Browse, create and extract supported archives with safe handling.
+- Provide archive integrity and error reporting where supported.
+- Support favorites, recent items, search, categories and file previews.
+- Provide storage analysis and optional trash with honest limitations.
+- Provide useful APK/app inspection workflows within Android restrictions.
+- Respect user privacy, permissions and platform security across Android, Windows, Linux, macOS and iOS targets as implemented.
+- Have a maintainable codebase, documentation, tests and GitHub Actions build.
+- Produce downloadable artifacts through GitHub Actions for the supported platforms, including an Android APK and desktop builds, with iOS builds where configured.
+- Be fully manageable by the developer's phone-based Termux and GitHub workflow.
+
+EXECUTION INSTRUCTION
+Start with Phase 0. Do not skip architecture planning, but do not get stuck in planning. Produce the working Kotlin Multiplatform project skeleton, complete initial ZIP, and Termux setup/push script. Configure GitHub Actions to build and test the shared code and the initial Android and desktop targets before proceeding to Phase 1. Keep iOS support planned and configured as toolchain/signing constraints allow. Continue phase by phase, always keeping the repository buildable. Ask only for essential decisions that cannot reasonably be resolved with safe defaults. Do not claim a feature is finished until its implementation and build/test evidence supports that claim.
+
+Build Fountain Archives as a real, robust Android application—not merely a visual imitation.
