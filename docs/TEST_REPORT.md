@@ -1,21 +1,30 @@
-# Test report and build log: Phase 0 (2026-11-28)
+# Test report and build log
 
-## Run before the first push (outside Gradle)
-- `shared` core packages and common tests compiled with `kotlinc` 2.4.21, JVM 17,
-  warnings treated as errors, and run with JUnit 4: **16 tests passed**.
+## Phase 1 (0.2.0), 2026-12-01
+Evidence: GitHub Actions run 46600744672 on branch `phase-1`.
 
-- `setup_push.sh` run against local bare repositories: README-only and empty
-  repositories received the project; a second run was refused; a repository with
-  other files was left unchanged without confirmation.
-- Workflow YAML, version catalog TOML and Android XML parse; shell scripts pass `bash -n`.
-- `fetch_apk.sh` was syntax-checked only.
+- 35 shared and JVM tests passed (storage rules, sorting, settings, navigation state,
+  real directory listing in a temporary folder, desktop settings file).
+- 1 desktop screen test passed: opens a location, shows details, enters and leaves a
+  folder, switches to grid view and selects AMOLED. It uses in-memory storage.
+- Android debug APK built. Lint: 0 errors, 4 warnings (below).
+- Linux, Windows and macOS installers packaged. Shared code compiled for the iOS simulator.
 
-## Not yet verified
-- Gradle configuration and dependency resolution
-- Compose UI, Android, desktop and iOS compilation
-- Android lint, APK and installer packaging
-- Running the app on any device
-- The GitHub Actions workflow itself
+### Lint warnings kept for now
+| Warning | Note |
+|---|---|
+| `OldTargetApi` | targetSdk is 36; raising it needs behaviour testing |
+| `DataExtractionRules` | Backup rules for Android 12+ are not declared yet |
+| `MonochromeLauncherIcon` | No themed-icon artwork yet |
+| `UseKtx` | Style suggestion; avoids adding a dependency |
 
-The build environment could not reach Google Maven or Maven Central.
-The first GitHub Actions run is the first real build.
+### Not verified
+- Behaviour on Android devices: permissions, the folder picker, SD cards, USB storage,
+  document providers, rotation, back navigation and layout.
+- No Android instrumentation tests.
+- Running any desktop installer. iOS has not been run.
+- Speed in very large folders. Sorting currently runs on the interface thread.
+
+## Phase 0 (0.1.0), 2026-11-28
+The first push (run 46157678193) built the APK and the Linux and Windows installers.
+A manual run (46158203167) also packaged macOS and compiled shared code for iOS.

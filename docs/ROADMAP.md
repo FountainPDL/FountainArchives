@@ -2,9 +2,9 @@
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | Project foundation and CI | Code written; first CI build pending |
-| 1 | Navigation, dashboard, saved settings, storage access onboarding, browser shell | Not started |
-| 2 | File browsing, categories, favourites, search | Not started |
+| 0 | Project foundation and CI | Done; CI passing |
+| 1 | Navigation, dashboard, saved settings, storage access onboarding, browser shell | Done; CI passing, device testing needed |
+| 2 | File browsing (thumbnails, filters), categories, recent, favourites, search | Not started |
 | 3 | File operations and operation queue | Not started |
 | 4 | Archive browsing and extraction | Not started |
 | 5 | Archive creation and management | Not started |

@@ -7,14 +7,23 @@ modules when their size justifies the extra build cost.
 | Package | Role |
 |---|---|
 | `core.model` | Platform-neutral types |
-| `core.storage` | Storage rules and (from Phase 2) storage interfaces |
+| `core.storage` | File models, the `StorageGateway` interface, sorting, archive path rules |
+| `core.settings` | Settings model and the `SettingsStore` interface |
+| `app` | `AppController`: navigation, browsing and settings state as a `StateFlow` |
+| `platform` | Storage gateways and settings stores (Android, desktop, shared JVM) |
 | `core.operations` | Conflict naming and (from Phase 3) the operation engine |
 | `ui` | Theme and shared Compose screens |
 
 ## Decisions
-- State flows down and events flow up. ViewModels arrive with real screen state in Phase 1.
-- File references will distinguish filesystem paths from SAF document URIs (Phase 2).
-- No dependency injection library, database or navigation library until a feature needs one.
+- State flows down and events flow up. `AppController` is plain shared Kotlin; on
+  Android an `AndroidViewModel` owns it so state survives rotation.
+- `FileRef` keeps filesystem paths and SAF document URIs as different types.
+- No Navigation Compose: three destinations and a folder trail are held in
+  `AppController`. Revisit when screens need their own arguments or deep links.
+- Settings use SharedPreferences (Android) and a properties file (desktop) behind
+  `SettingsStore`, not DataStore. The interface allows a later change.
+- No dependency injection library or database until a feature needs one.
+- Process death is not restored yet: after Android reclaims the app it starts on Home.
 - Android: minSdk 26, compileSdk 37, targetSdk 36.
 - Package: `com.fountainpdl.archives`.
 - Versions live in `gradle/libs.versions.toml`; Gradle's version is in the workflow.

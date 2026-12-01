@@ -5,10 +5,18 @@
 A file manager and archive utility by FountainPDL, built with Kotlin Multiplatform
 and Compose Multiplatform.
 
-## Status: Phase 0 (foundation)
+## Status: Phase 1 (0.2.0)
 
-The app currently opens one screen with the logo, build details and a theme picker.
-**It does not browse files or handle archives yet.** See [the roadmap](docs/ROADMAP.md).
+Works now:
+
+- Home screen with storage use, quick access folders and folders you added.
+- Folder browsing with breadcrumbs, list, compact and grid views, sorting and hidden files.
+- File and folder details.
+- Themes, accent colours, saved settings and a configurable home screen.
+- Android storage access: optional file access, or only the folders you pick.
+
+**Not included yet:** opening files, search, file operations and archive tools. This
+version does not change your files. See [the roadmap](docs/ROADMAP.md).
 
 ## Modules
 
@@ -20,8 +28,8 @@ The app currently opens one screen with the logo, build details and a theme pick
 
 ## Build with GitHub Actions
 
-Every push to `main` runs the shared tests, builds the debug APK, runs Android
-lint, and packages Linux (`.deb`) and Windows (`.msi`) installers. The macOS
+Every push to `main` runs the shared tests and a screen test, builds the debug APK,
+runs Android lint, and packages Linux (`.deb`) and Windows (`.msi`) installers. The macOS
 installer and iOS compile check run for `v*` tags or from **Actions > Build > Run workflow**.
 
 Download builds from the run's **Artifacts** section. No local Gradle or Android
