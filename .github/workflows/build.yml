@@ -46,7 +46,10 @@ jobs:
         run: gradle :androidApp:lintDebug --stacktrace 2>&1 | tee build-logs/lint.log
       - name: Show lint findings
         if: always()
-        run: find androidApp/build -name 'lint-results*.txt' -exec cat {} +
+        run: |
+          report=androidApp/build/reports/lint-results-debug.sarif
+          [ -f "$report" ] || { echo "No lint report was produced"; exit 0; }
+          jq -r '.runs[].results[] | "\(.level // "warning") \(.ruleId) \(.locations[0].physicalLocation.artifactLocation.uri // "-"):\(.locations[0].physicalLocation.region.startLine // 0)  \(.message.text)"' "$report"
       - name: Desktop interface test
         run: gradle :desktopApp:test --stacktrace 2>&1 | tee build-logs/ui-test.log
       - name: Upload APK

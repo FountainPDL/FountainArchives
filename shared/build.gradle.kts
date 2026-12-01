@@ -35,7 +35,7 @@ kotlin {
     applyDefaultHierarchyTemplate()
 
     sourceSets {
-        val jvmShared by creating { dependsOn(commonMain.get()) }
+        val jvmShared = create("jvmShared") { dependsOn(commonMain.get()) }
         androidMain.get().dependsOn(jvmShared)
         jvmMain.get().dependsOn(jvmShared)
 
