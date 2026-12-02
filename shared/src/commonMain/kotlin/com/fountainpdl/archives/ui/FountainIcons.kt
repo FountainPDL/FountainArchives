@@ -57,10 +57,6 @@ internal object FountainIcons {
         line(3f, 13f, 6f, 4f, 18f, 4f, 21f, 13f)
         line(7f, 16.5f, 8f, 16.5f)
     }
-    val Add = icon("Add") {
-        line(12f, 5f, 12f, 19f)
-        line(5f, 12f, 19f, 12f)
-    }
     val Copy = icon("Copy") {
         box(9f, 9f, 20f, 20f)
         line(5f, 15f, 4f, 15f, 4f, 4f, 15f, 4f, 15f, 5f)
