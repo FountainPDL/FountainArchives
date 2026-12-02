@@ -42,6 +42,21 @@ jobs:
           gradle :shared:jvmTest --stacktrace 2>&1 | tee build-logs/test.log
       - name: Build debug APK
         run: gradle :androidApp:assembleDebug --stacktrace 2>&1 | tee build-logs/assemble.log
+      - name: Build optimised release APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.FOUNTAIN_KEYSTORE_BASE64 }}
+          FOUNTAIN_KEYSTORE_PASSWORD: ${{ secrets.FOUNTAIN_KEYSTORE_PASSWORD }}
+          FOUNTAIN_KEY_ALIAS: ${{ secrets.FOUNTAIN_KEY_ALIAS }}
+          FOUNTAIN_KEY_PASSWORD: ${{ secrets.FOUNTAIN_KEY_PASSWORD }}
+        run: |
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            export FOUNTAIN_KEYSTORE_FILE="$RUNNER_TEMP/release.p12"
+            echo "Signing with the permanent key"
+          else
+            echo "No permanent key configured: signing with the temporary CI key"
+          fi
+          gradle :androidApp:assembleRelease --stacktrace 2>&1 | tee build-logs/release.log
       - name: Android lint
         run: gradle :androidApp:lintDebug --stacktrace 2>&1 | tee build-logs/lint.log
       - name: Show lint findings
@@ -53,6 +68,12 @@ jobs:
       - name: Desktop interface test
         run: gradle :desktopApp:test --stacktrace 2>&1 | tee build-logs/ui-test.log
       - name: Upload APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: FountainArchives-android
+          path: androidApp/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+      - name: Upload debug APK
         uses: actions/upload-artifact@v6
         with:
           name: FountainArchives-android-debug
@@ -68,6 +89,38 @@ jobs:
             shared/build/reports/
             shared/build/test-results/
             androidApp/build/reports/
+          if-no-files-found: ignore
+
+  smoke:
+    name: Launch test on an Android emulator
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: FountainArchives-android
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run app on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash scripts/ci_smoke_test.sh apk
+      - name: Upload smoke test output
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: reports-smoke
+          path: smoke-out/
           if-no-files-found: ignore
 
   desktop:

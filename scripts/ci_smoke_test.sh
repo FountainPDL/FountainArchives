@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Launch test for CI (runs inside an Android emulator). Installs the APK, opens the main
+# screens and fails if the app crashes or a screen is missing.
+# Usage: scripts/ci_smoke_test.sh <folder containing the APK>
+set -euo pipefail
+APK_DIR="${1:?folder with the APK}"
+PKG=com.fountainpdl.archives
+OUT=smoke-out
+mkdir -p "$OUT"
+APK="$(ls "$APK_DIR"/*.apk | head -n 1)"
+echo "Installing $APK"
+adb install -r "$APK"
+adb shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow || true
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+
+# Sample files so Browse and Search have something to show.
+printf 'hello\n' > "$OUT/notes-sample.txt"
+adb shell mkdir -p /sdcard/Download/FountainSmoke
+adb push "$OUT/notes-sample.txt" /sdcard/Download/FountainSmoke/notes-sample.txt >/dev/null
+
+adb logcat -c
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+sleep 5
+
+dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1 || true; }
+
+# Prints "x y" for the centre of the first node whose text or description equals $2 in file $1.
+find_node() {
+    python3 - "$1" "$2" <<'PY'
+import re, sys
+import xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    sys.exit(1)
+for n in root.iter("node"):
+    if sys.argv[2] in (n.get("text"), n.get("content-desc")):
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds", ""))
+        if m:
+            a, b, c, d = map(int, m.groups())
+            print((a + c) // 2, (b + d) // 2)
+            sys.exit(0)
+sys.exit(1)
+PY
+}
+
+has_text() { grep -q "$2" "$OUT/$1.xml" 2>/dev/null; }
+
+crashed() {
+    if adb logcat -d | grep -q "FATAL EXCEPTION"; then
+        echo "App crashed:"; adb logcat -d | grep -A 25 "FATAL EXCEPTION" | head -n 60
+        adb logcat -d > "$OUT/logcat.txt"; exit 1
+    fi
+    adb shell pidof "$PKG" >/dev/null || { echo "App process is gone"; adb logcat -d > "$OUT/logcat.txt"; exit 1; }
+}
+
+tap_label() { # name, label
+    dump "$1"
+    local xy
+    xy="$(find_node "$OUT/$1.xml" "$2")" || { echo "Could not find '$2' on screen"; adb logcat -d > "$OUT/logcat.txt"; adb exec-out screencap -p > "$OUT/$1.png"; exit 1; }
+    adb shell input tap $xy
+    sleep 2
+    crashed
+    echo "Opened: $2"
+}
+
+dump home
+crashed
+has_text home "Fountain" || { echo "Home screen did not show"; adb exec-out screencap -p > "$OUT/home.png"; exit 1; }
+echo "Home shown"
+adb exec-out screencap -p > "$OUT/home.png"
+
+tap_label before-browse "Browse"
+dump browse; adb exec-out screencap -p > "$OUT/browse.png"
+# Scroll the listing a few times to exercise the lazy list.
+for _ in 1 2 3; do adb shell input swipe 540 1600 540 600 200; sleep 1; done
+crashed
+
+tap_label before-search "Search"
+dump search; adb exec-out screencap -p > "$OUT/search.png"
+
+tap_label before-settings "Settings"
+dump settings; adb exec-out screencap -p > "$OUT/settings.png"
+has_text settings "thumbnails" || echo "Note: thumbnails setting not visible without scrolling"
+
+tap_label before-home "Home"
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+crashed
+adb logcat -d > "$OUT/logcat.txt"
+echo "Smoke test passed"

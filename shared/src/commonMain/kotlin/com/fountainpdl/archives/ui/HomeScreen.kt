@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,17 +24,24 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fountainpdl.archives.app.AppController
 import com.fountainpdl.archives.app.AppUiState
+import com.fountainpdl.archives.app.HomePage
+import com.fountainpdl.archives.core.library.SavedEntry
 import com.fountainpdl.archives.core.settings.DashboardSection
 import com.fountainpdl.archives.core.storage.FullAccess
 import com.fountainpdl.archives.core.storage.LocationKind
+import com.fountainpdl.archives.core.storage.TypeFilter
 
 @Composable
-internal fun HomeScreen(state: AppUiState, controller: AppController, actions: PlatformActions) {
+internal fun HomeScreen(state: AppUiState, host: ItemHost) {
+    val controller = host.controller
+    val actions = host.actions
     Box(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         contentAlignment = Alignment.TopCenter,
@@ -42,14 +50,12 @@ internal fun HomeScreen(state: AppUiState, controller: AppController, actions: P
             modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painter = brandPainter(), contentDescription = null, modifier = Modifier.size(64.dp))
-                Text(
-                    text = "Fountain Archives",
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.padding(start = 12.dp).semantics { heading() },
-                )
-            }
+            // The logo carries the app name, so no separate title is needed.
+            Image(
+                painter = brandPainter(),
+                contentDescription = "Fountain Archives",
+                modifier = Modifier.align(Alignment.CenterHorizontally).size(184.dp).semantics { heading() },
+            )
 
             if (state.storageLoading && state.storage.locations.isEmpty()) CircularProgressIndicator()
             state.storageError?.let {
@@ -72,6 +78,13 @@ internal fun HomeScreen(state: AppUiState, controller: AppController, actions: P
                     DashboardSection.STORAGE -> StorageSection(state, controller, actions)
                     DashboardSection.QUICK_ACCESS -> QuickAccessSection(state, controller)
                     DashboardSection.ADDED_FOLDERS -> AddedFoldersSection(state, controller, actions)
+                    DashboardSection.CATEGORIES -> CategoriesSection(controller)
+                    DashboardSection.FAVORITES -> SavedSection(
+                        "Favourites", FountainIcons.Star, state.library.favorites, HomePage.Favorites, state, host,
+                    )
+                    DashboardSection.RECENT -> SavedSection(
+                        "Recently opened", FountainIcons.Clock, state.library.recent, HomePage.Recent, state, host,
+                    )
                 }
             }
         }
@@ -89,6 +102,60 @@ private fun StorageSection(state: AppUiState, controller: AppController, actions
     drives.forEach { location ->
         LocationCard(location, { controller.openLocation(location) }, actions::requestFullAccess)
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoriesSection(controller: AppController) {
+    SectionTitle("Categories")
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        maxItemsInEachRow = 3,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        TypeFilter.categories.forEach { type ->
+            Card(onClick = { controller.openPage(HomePage.Category(type)) }, modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        iconFor(type),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Text(
+                        type.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedSection(
+    title: String,
+    icon: ImageVector,
+    entries: List<SavedEntry>,
+    page: HomePage,
+    state: AppUiState,
+    host: ItemHost,
+) {
+    Card(onClick = { host.controller.openPage(page) }, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text(title, Modifier.weight(1f).padding(start = 16.dp), style = MaterialTheme.typography.titleSmall)
+            SupportingText(if (entries.isEmpty()) "None yet" else "See all (${entries.size})")
+        }
+    }
+    // Recent entries are newest first; favourites keep the order they were added.
+    entries.take(3).forEach { HitRow(it.toHit(), state, host) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

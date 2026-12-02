@@ -1,76 +1,99 @@
 package com.fountainpdl.archives.app
 
+import com.fountainpdl.archives.core.library.Library
+import com.fountainpdl.archives.core.library.LibraryStore
+import com.fountainpdl.archives.core.library.SavedEntry
 import com.fountainpdl.archives.core.settings.AppSettings
 import com.fountainpdl.archives.core.settings.SettingsStore
 import com.fountainpdl.archives.core.storage.Crumb
 import com.fountainpdl.archives.core.storage.FileItem
+import com.fountainpdl.archives.core.storage.FileRef
 import com.fountainpdl.archives.core.storage.FolderShortcut
+import com.fountainpdl.archives.core.storage.FolderStats
 import com.fountainpdl.archives.core.storage.ListResult
+import com.fountainpdl.archives.core.storage.ListingOptions
+import com.fountainpdl.archives.core.storage.LocationKind
+import com.fountainpdl.archives.core.storage.ScanHit
+import com.fountainpdl.archives.core.storage.ScanProgress
+import com.fountainpdl.archives.core.storage.ScanRoot
+import com.fountainpdl.archives.core.storage.SearchQuery
 import com.fountainpdl.archives.core.storage.StorageGateway
 import com.fountainpdl.archives.core.storage.StorageLocation
 import com.fountainpdl.archives.core.storage.StorageSnapshot
+import com.fountainpdl.archives.core.storage.TreeWalker
+import com.fountainpdl.archives.core.storage.TypeFilter
+import com.fountainpdl.archives.core.storage.arrange
+import com.fountainpdl.archives.core.storage.itemComparator
+import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-enum class Destination(val label: String) { HOME("Home"), BROWSE("Browse"), SETTINGS("Settings") }
-
-sealed interface Listing {
-    data object Loading : Listing
-
-    data class Done(val result: ListResult) : Listing
-}
-
-/** An open folder. [trail] is never empty and ends with the folder being shown. */
-data class OpenFolder(
-    val locationId: String,
-    val trail: List<Crumb>,
-    val listing: Listing,
-    /** Distinguishes load requests so a slow, outdated one cannot replace newer results. */
-    val request: Long,
-)
-
-data class AppUiState(
-    val destination: Destination = Destination.HOME,
-    val settings: AppSettings = AppSettings(),
-    val storage: StorageSnapshot = StorageSnapshot(),
-    val storageLoading: Boolean = true,
-    val storageError: String? = null,
-    /** Null while the Browse tab shows the list of locations. */
-    val folder: OpenFolder? = null,
-) {
-    val canGoBack: Boolean get() = destination != Destination.HOME
-}
+private const val CACHED_FOLDERS = 16
+private const val ANDROID_PRIMARY_TREE = "com.android.externalstorage.documents/tree/primary%3A"
 
 /**
- * Holds navigation, settings and browsing state. Call its functions from one thread
- * (the UI thread); [state] may be observed from anywhere.
+ * Holds navigation, settings, browsing and search state. Call its functions from one
+ * thread (the UI thread); [state] may be observed from anywhere.
  */
 class AppController(
     private val storage: StorageGateway,
     private val settingsStore: SettingsStore,
+    private val libraryStore: LibraryStore,
     private val scope: CoroutineScope,
+    /** Sorting and filtering run here so that they never stall scrolling or animation. */
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val searchDelayMillis: Long = 350,
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
-    private val mutableState = MutableStateFlow(AppUiState(settings = settingsStore.load()))
+    private val mutableState = MutableStateFlow(
+        AppUiState(settings = settingsStore.load(), library = libraryStore.load()),
+    )
     val state: StateFlow<AppUiState> = mutableState.asStateFlow()
 
+    private val walker = TreeWalker(storage)
     private var storageJob: Job? = null
     private var listingJob: Job? = null
+    private var arrangeJob: Job? = null
+    private var categoryJob: Job? = null
+    private var searchJob: Job? = null
+    private var sizeJob: Job? = null
     private var requestCounter = 0L
+    private var categoryRequest = 0L
+    private var searchRequest = 0L
+    private var sizeRequest = 0L
+
+    /** Recently shown listings, oldest first, so that going back is immediate. */
+    private val cache = LinkedHashMap<FileRef, Cached>()
+
+    private class Cached(
+        val result: ListResult.Success,
+        val visible: List<FileItem>,
+        val options: ListingOptions,
+        val filter: TypeFilter,
+    )
 
     init {
         reloadStorage()
     }
 
+    // Navigation
+
     fun navigate(destination: Destination) {
-        // Tapping Browse while already there returns to the list of locations.
-        if (destination == Destination.BROWSE && state.value.destination == Destination.BROWSE) {
-            closeFolder()
+        val current = state.value
+        // Tapping the current tab returns to that tab's first screen.
+        if (destination == current.destination) {
+            if (destination == Destination.BROWSE) closeFolder()
+            if (destination == Destination.HOME) closePage()
         }
         mutableState.update { it.copy(destination = destination) }
     }
@@ -81,7 +104,19 @@ class AppController(
         val folder = current.folder
         return when {
             current.destination == Destination.BROWSE && folder != null -> {
-                if (folder.trail.size > 1) show(folder.locationId, folder.trail.dropLast(1)) else closeFolder()
+                val returnTo = folder.returnTo
+                if (returnTo != null && folder.trail.size <= folder.entryDepth) {
+                    closeFolder()
+                    mutableState.update { it.copy(destination = returnTo) }
+                } else if (folder.trail.size > 1) {
+                    show(folder.copy(trail = folder.trail.dropLast(1), filter = TypeFilter.ALL))
+                } else {
+                    closeFolder()
+                }
+                true
+            }
+            current.destination == Destination.HOME && current.page != null -> {
+                closePage()
                 true
             }
             current.destination != Destination.HOME -> {
@@ -94,40 +129,322 @@ class AppController(
 
     fun openLocation(location: StorageLocation) {
         val root = location.root ?: return
-        mutableState.update { it.copy(destination = Destination.BROWSE) }
-        show(location.id, listOf(Crumb(location.name, root)))
+        open(location.id, listOf(Crumb(location.name, root)), returnTo = null)
     }
 
-    fun openShortcut(shortcut: FolderShortcut) {
-        mutableState.update { it.copy(destination = Destination.BROWSE) }
-        show(shortcut.locationId, shortcut.trail)
+    fun openShortcut(shortcut: FolderShortcut) = open(shortcut.locationId, shortcut.trail, returnTo = null)
+
+    /** Opens a folder found by search, in a category, or among favourites. */
+    fun openFolderHit(hit: ScanHit) =
+        open(hit.locationId, hit.parentTrail + Crumb(hit.item.name, hit.item.ref), state.value.destination)
+
+    fun openContainingFolder(hit: ScanHit) {
+        if (hit.parentTrail.isNotEmpty()) open(hit.locationId, hit.parentTrail, state.value.destination)
     }
 
     fun openChild(item: FileItem) {
         val folder = state.value.folder ?: return
-        if (item.isDirectory) show(folder.locationId, folder.trail + Crumb(item.name, item.ref))
+        if (!item.isDirectory) return
+        show(folder.copy(trail = folder.trail + Crumb(item.name, item.ref), filter = TypeFilter.ALL))
     }
 
     fun jumpTo(index: Int) {
         val folder = state.value.folder ?: return
-        if (index in 0 until folder.trail.lastIndex) show(folder.locationId, folder.trail.take(index + 1))
+        if (index in 0 until folder.trail.lastIndex) {
+            val trail = folder.trail.take(index + 1)
+            val returnTo = folder.returnTo.takeIf { trail.size >= folder.entryDepth }
+            show(folder.copy(trail = trail, filter = TypeFilter.ALL, returnTo = returnTo))
+        }
     }
 
     fun refreshFolder() {
         val folder = state.value.folder ?: return
-        show(folder.locationId, folder.trail)
+        cache.remove(folder.trail.last().ref)
+        show(folder)
     }
 
     fun closeFolder() {
         listingJob?.cancel()
+        arrangeJob?.cancel()
         mutableState.update { it.copy(folder = null) }
     }
 
+    fun setFolderFilter(filter: TypeFilter) {
+        mutableState.update { current -> current.copy(folder = current.folder?.copy(filter = filter)) }
+        rearrangeFolder()
+    }
+
+    private fun open(locationId: String, trail: List<Crumb>, returnTo: Destination?) {
+        mutableState.update { it.copy(destination = Destination.BROWSE) }
+        show(OpenFolder(locationId, trail, Listing.Loading, 0, returnTo = returnTo, entryDepth = trail.size))
+    }
+
+    private fun show(target: OpenFolder) {
+        listingJob?.cancel()
+        arrangeJob?.cancel()
+        val request = ++requestCounter
+        val ref = target.trail.last().ref
+        val cached = cache[ref]
+        val ready = cached?.takeIf {
+            it.options == state.value.settings.listing && it.filter == target.filter
+        }
+        val placeholder = ready?.let { Listing.Done(it.result, it.visible) } ?: Listing.Loading
+        mutableState.update { it.copy(folder = target.copy(listing = placeholder, request = request)) }
+        listingJob = scope.launch {
+            if (cached != null && ready == null) publish(request, cached.result)
+            val result = try {
+                storage.list(ref)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                ListResult.Failed(error.message ?: "This folder could not be read")
+            }
+            publish(request, result)
+        }
+    }
+
+    /** Arranges [result] for the open folder and shows it, unless a newer request exists. */
+    private suspend fun publish(request: Long, result: ListResult) {
+        val folder = state.value.folder?.takeIf { it.request == request } ?: return
+        val options = state.value.settings.listing
+        val visible = if (result is ListResult.Success) visibleItems(result, options, folder.filter) else emptyList()
+        val ref = folder.trail.last().ref
+        cache.remove(ref)
+        if (result is ListResult.Success) {
+            cache[ref] = Cached(result, visible, options, folder.filter)
+            while (cache.size > CACHED_FOLDERS) cache.remove(cache.keys.first())
+        }
+        mutableState.update { current ->
+            val open = current.folder
+            if (open?.request == request) {
+                current.copy(folder = open.copy(listing = Listing.Done(result, visible)))
+            } else {
+                current
+            }
+        }
+    }
+
+    private suspend fun visibleItems(
+        result: ListResult.Success,
+        options: ListingOptions,
+        filter: TypeFilter,
+    ): List<FileItem> = withContext(computeDispatcher) {
+        // Folders stay visible under a type filter so that it is still possible to navigate.
+        val filtered = result.items.filter { filter == TypeFilter.ALL || it.isDirectory || filter.matches(it) }
+        // References must be unique because lists use them as keys.
+        arrange(filtered, options).distinctBy { it.ref }
+    }
+
+    private fun rearrangeFolder() {
+        val folder = state.value.folder ?: return
+        val done = folder.listing as? Listing.Done ?: return
+        val result = done.result as? ListResult.Success ?: return
+        arrangeJob?.cancel()
+        arrangeJob = scope.launch { publish(folder.request, result) }
+    }
+
+    // Settings and library
+
     fun updateSettings(change: (AppSettings) -> AppSettings) {
-        val updated = change(state.value.settings)
+        val old = state.value.settings
+        val updated = change(old)
+        if (updated == old) return
         mutableState.update { it.copy(settings = updated) }
         settingsStore.save(updated)
+        if (updated.listing != old.listing) {
+            rearrangeFolder()
+            val current = state.value
+            if (current.page is HomePage.Category) scanCategory(current.page.type)
+            if (current.search.results != null) runSearch(delayed = false)
+        }
     }
+
+    private fun updateLibrary(change: (Library) -> Library) {
+        val updated = change(state.value.library)
+        mutableState.update { it.copy(library = updated) }
+        libraryStore.save(updated)
+    }
+
+    fun toggleFavorite(hit: ScanHit) = updateLibrary { it.toggleFavorite(SavedEntry.of(hit)) }
+
+    fun recordOpened(hit: ScanHit) = updateLibrary { it.addRecent(SavedEntry.of(hit)) }
+
+    fun rememberSearch() = updateLibrary { it.addSearch(state.value.search.query.text) }
+
+    fun clearRecent() = updateLibrary { it.copy(recent = emptyList()) }
+
+    fun clearSearchHistory() = updateLibrary { it.copy(searches = emptyList()) }
+
+    /** The current folder as a search result, so it can be saved or inspected like any item. */
+    fun hitFor(item: FileItem): ScanHit? =
+        state.value.folder?.let { ScanHit(item, it.locationId, it.trail) }
+
+    // Home pages and categories
+
+    fun openPage(page: HomePage) {
+        mutableState.update { it.copy(destination = Destination.HOME, page = page, categoryResults = null) }
+        categoryJob?.cancel()
+        if (page is HomePage.Category) scanCategory(page.type)
+    }
+
+    fun closePage() {
+        categoryJob?.cancel()
+        mutableState.update { it.copy(page = null, categoryResults = null) }
+    }
+
+    fun rescanCategory() {
+        val page = state.value.page as? HomePage.Category ?: return
+        scanCategory(page.type)
+    }
+
+    fun stopCategoryScan() {
+        categoryJob?.cancel()
+        categoryRequest++
+        mutableState.update { it.copy(categoryResults = it.categoryResults?.copy(running = false, truncated = true)) }
+    }
+
+    private fun scanCategory(type: TypeFilter) {
+        categoryJob?.cancel()
+        val request = ++categoryRequest
+        mutableState.update { it.copy(categoryResults = ScanProgress()) }
+        categoryJob = scan(accessibleRoots(), type::matches) { progress ->
+            mutableState.update {
+                if (request == categoryRequest) it.copy(categoryResults = progress) else it
+            }
+        }
+    }
+
+    /** Volumes (or the home folder) and added folders, avoiding obvious double scanning. */
+    private fun accessibleRoots(): List<ScanRoot> {
+        val usable = state.value.storage.locations.filter { it.root != null }
+        val volumes = usable.filter {
+            it.kind == LocationKind.INTERNAL || it.kind == LocationKind.REMOVABLE || it.kind == LocationKind.HOME
+        }
+        val hasInternal = volumes.any { it.kind == LocationKind.INTERNAL }
+        val added = usable.filter { location ->
+            val root = location.root
+            location.kind == LocationKind.USER_FOLDER &&
+                !(hasInternal && root is FileRef.Document && ANDROID_PRIMARY_TREE in root.treeUri)
+        }
+        return (volumes + added).mapNotNull { location ->
+            location.root?.let { ScanRoot(location.id, listOf(Crumb(location.name, it))) }
+        }
+    }
+
+    private fun scan(
+        roots: List<ScanRoot>,
+        matches: (FileItem) -> Boolean,
+        onProgress: (ScanProgress) -> Unit,
+    ): Job {
+        val options = state.value.settings.listing
+        return scope.launch {
+            withContext(computeDispatcher) {
+                val compare = itemComparator(options)
+                walker.find(roots, options.showHidden, matches) { progress ->
+                    val sorted = progress.hits.distinctBy { it.item.ref }
+                        .sortedWith { a, b -> compare.compare(a.item, b.item) }
+                    onProgress(progress.copy(hits = sorted))
+                }
+            }
+        }
+    }
+
+    // Search
+
+    fun setSearchQuery(query: SearchQuery) {
+        if (query == state.value.search.query) return
+        mutableState.update { it.copy(search = it.search.copy(query = query)) }
+        runSearch(delayed = true)
+    }
+
+    /** Runs the current query now and remembers its text. */
+    fun submitSearch() {
+        updateLibrary { it.addSearch(state.value.search.query.text) }
+        runSearch(delayed = false)
+    }
+
+    fun searchInCurrentFolder() {
+        val folder = state.value.folder ?: return
+        mutableState.update {
+            it.copy(
+                destination = Destination.SEARCH,
+                search = SearchState(scope = ScanRoot(folder.locationId, folder.trail)),
+            )
+        }
+        cancelSearchJob()
+    }
+
+    fun searchEverywhere() {
+        mutableState.update { it.copy(search = it.search.copy(scope = null)) }
+        runSearch(delayed = false)
+    }
+
+    fun stopSearch() {
+        cancelSearchJob()
+        mutableState.update {
+            it.copy(search = it.search.copy(results = it.search.results?.copy(running = false, truncated = true)))
+        }
+    }
+
+    private fun cancelSearchJob() {
+        searchJob?.cancel()
+        searchRequest++
+    }
+
+    private fun runSearch(delayed: Boolean) {
+        cancelSearchJob()
+        val request = searchRequest
+        val search = state.value.search
+        mutableState.update { it.copy(search = it.search.copy(results = null)) }
+        if (search.query.isEmpty) return
+        searchJob = scope.launch {
+            // Wait for typing to pause.
+            if (delayed) delay(searchDelayMillis)
+            val roots = search.scope?.let(::listOf) ?: accessibleRoots()
+            val started = now()
+            publishSearch(request, ScanProgress())
+            scan(roots, { search.query.matches(it, started) }) { publishSearch(request, it) }.also { child ->
+                try {
+                    child.join()
+                } finally {
+                    child.cancel()
+                }
+            }
+        }
+    }
+
+    private fun publishSearch(request: Long, progress: ScanProgress) {
+        mutableState.update {
+            if (request == searchRequest) it.copy(search = it.search.copy(results = progress)) else it
+        }
+    }
+
+    // Folder size
+
+    fun calculateSize(hit: ScanHit) {
+        if (!hit.item.isDirectory) return
+        cancelFolderSize()
+        val request = sizeRequest
+        mutableState.update { it.copy(folderSize = SizeState(hit.item.ref, FolderStats())) }
+        val root = ScanRoot(hit.locationId, hit.parentTrail + Crumb(hit.item.name, hit.item.ref))
+        sizeJob = scope.launch {
+            withContext(computeDispatcher) {
+                walker.measure(root) { stats ->
+                    mutableState.update {
+                        if (request == sizeRequest) it.copy(folderSize = SizeState(hit.item.ref, stats)) else it
+                    }
+                }
+            }
+        }
+    }
+
+    fun cancelFolderSize() {
+        sizeJob?.cancel()
+        sizeRequest++
+        mutableState.update { it.copy(folderSize = null) }
+    }
+
+    // Storage
 
     /** Re-reads locations and permissions, for example after returning from system settings. */
     fun reloadStorage() {
@@ -135,16 +452,10 @@ class AppController(
         mutableState.update { it.copy(storageLoading = true) }
         storageJob = scope.launch {
             try {
+                val before = state.value.storage
                 val snapshot = storage.snapshot()
                 mutableState.update { it.copy(storage = snapshot, storageLoading = false, storageError = null) }
-                // Leave a folder whose location was removed or whose access was withdrawn.
-                val open = state.value.folder
-                if (open != null && snapshot.locations.none { it.id == open.locationId && it.root != null }) {
-                    closeFolder()
-                } else if (open?.listing == Listing.Done(ListResult.PermissionDenied)) {
-                    // Permission may have been granted while the app was in the background.
-                    refreshFolder()
-                }
+                onStorageChanged(before, snapshot)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -155,26 +466,24 @@ class AppController(
         }
     }
 
-    private fun show(locationId: String, trail: List<Crumb>) {
-        listingJob?.cancel()
-        val request = ++requestCounter
-        mutableState.update { it.copy(folder = OpenFolder(locationId, trail, Listing.Loading, request)) }
-        listingJob = scope.launch {
-            val result = try {
-                storage.list(trail.last().ref)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                ListResult.Failed(error.message ?: "This folder could not be read")
+    private fun onStorageChanged(before: StorageSnapshot, after: StorageSnapshot) {
+        fun roots(snapshot: StorageSnapshot) = snapshot.locations.mapNotNull { it.root }.toSet()
+        val accessChanged = roots(before) != roots(after)
+        if (accessChanged) cache.clear()
+
+        // Leave a folder whose location was removed or whose access was withdrawn.
+        val open = state.value.folder
+        if (open != null) {
+            if (after.locations.none { it.id == open.locationId && it.root != null }) {
+                closeFolder()
+            } else if (open.listing is Listing.Done) {
+                // Files or permissions may have changed while the app was in the background.
+                show(open)
             }
-            mutableState.update { current ->
-                val folder = current.folder
-                if (folder?.request == request) {
-                    current.copy(folder = folder.copy(listing = Listing.Done(result)))
-                } else {
-                    current
-                }
-            }
+        }
+        if (accessChanged) {
+            rescanCategory()
+            if (state.value.search.results != null) runSearch(delayed = false)
         }
     }
 }

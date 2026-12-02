@@ -5,12 +5,20 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.Settings
+import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import com.fountainpdl.archives.core.model.FileCategory
+import com.fountainpdl.archives.core.storage.FileItem
+import com.fountainpdl.archives.core.storage.FileRef
 import com.fountainpdl.archives.core.storage.StorageLocation
+import com.fountainpdl.archives.platform.AndroidThumbnails
 import com.fountainpdl.archives.ui.PlatformActions
+import java.io.File
 
 /** Must be created before the activity starts, so result launchers can register. */
 class AndroidActions(
@@ -33,6 +41,38 @@ class AndroidActions(
         }
 
     override val canAddFolders = true
+
+    override val thumbnails = AndroidThumbnails(activity)
+
+    override fun openFile(item: FileItem): String? {
+        if (FileCategory.fromFileName(item.name) == FileCategory.APP_PACKAGE) {
+            return "Installing app packages is not supported yet."
+        }
+        return try {
+            val uri = when (val ref = item.ref) {
+                is FileRef.Path -> FileProvider.getUriForFile(activity, "${activity.packageName}.files", File(ref.path))
+                is FileRef.Document ->
+                    DocumentsContract.buildDocumentUriUsingTree(Uri.parse(ref.treeUri), ref.documentId)
+            }
+            val extension = item.name.substringAfterLast('.', "").lowercase()
+            val type = item.mimeType
+                ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+                ?: "*/*"
+            // Only this one file is shared, read-only, with the app that opens it.
+            activity.startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, type)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            )
+            null
+        } catch (_: ActivityNotFoundException) {
+            "No installed app can open this type of file."
+        } catch (_: IllegalArgumentException) {
+            "This file is in a place that cannot be shared with other apps."
+        } catch (_: SecurityException) {
+            "Android did not allow this file to be shared."
+        }
+    }
 
     override fun addFolder() {
         try {

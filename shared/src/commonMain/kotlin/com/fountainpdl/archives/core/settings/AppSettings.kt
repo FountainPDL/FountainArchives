@@ -32,7 +32,10 @@ enum class ViewMode(val label: String) {
 
 enum class DashboardSection(val label: String) {
     STORAGE("Storage"),
+    CATEGORIES("Categories"),
     QUICK_ACCESS("Quick access"),
+    FAVORITES("Favourites"),
+    RECENT("Recently opened"),
     ADDED_FOLDERS("Added folders"),
 }
 
@@ -46,6 +49,7 @@ data class AppSettings(
     val viewMode: ViewMode = ViewMode.LIST,
     val listing: ListingOptions = ListingOptions(),
     val showExtensions: Boolean = true,
+    val showThumbnails: Boolean = true,
     val dashboard: List<DashboardEntry> = defaultDashboard(),
 ) {
     fun moveDashboardSection(section: DashboardSection, offset: Int): AppSettings {
@@ -70,6 +74,7 @@ data class AppSettings(
         "foldersFirst" to listing.foldersFirst.toString(),
         "showHidden" to listing.showHidden.toString(),
         "showExtensions" to showExtensions.toString(),
+        "showThumbnails" to showThumbnails.toString(),
         // "-" marks a hidden section.
         "dashboard" to dashboard.joinToString(",") { (if (it.visible) "" else "-") + it.section.name },
     )
@@ -90,6 +95,7 @@ data class AppSettings(
                     showHidden = flag("showHidden", defaults.listing.showHidden),
                 ),
                 showExtensions = flag("showExtensions", defaults.showExtensions),
+                showThumbnails = flag("showThumbnails", defaults.showThumbnails),
                 dashboard = decodeDashboard(values["dashboard"]),
             )
         }
@@ -100,9 +106,16 @@ data class AppSettings(
                 DashboardSection.entries.firstOrNull { it.name == name }
                     ?.let { DashboardEntry(it, visible = !token.startsWith("-")) }
             }.distinctBy { it.section }
-            // Sections added in later versions are appended.
-            val missing = defaultDashboard().filter { entry -> saved.none { it.section == entry.section } }
-            return saved + missing
+            // Sections added in later versions go after their default predecessor.
+            val merged = saved.toMutableList()
+            defaultDashboard().forEachIndexed { index, entry ->
+                if (merged.none { it.section == entry.section }) {
+                    val previous = DashboardSection.entries.getOrNull(index - 1)
+                    val position = merged.indexOfFirst { it.section == previous } + 1
+                    merged.add(position, entry)
+                }
+            }
+            return merged
         }
 
         private inline fun <reified T : Enum<T>> enumOr(name: String?, fallback: T): T =

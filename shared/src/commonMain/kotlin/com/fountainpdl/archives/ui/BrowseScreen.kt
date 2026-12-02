@@ -1,6 +1,6 @@
 package com.fountainpdl.archives.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,14 +8,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,7 +26,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,47 +34,36 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.fountainpdl.archives.app.AppController
 import com.fountainpdl.archives.app.AppUiState
 import com.fountainpdl.archives.app.Listing
 import com.fountainpdl.archives.app.OpenFolder
-import com.fountainpdl.archives.core.model.FileCategory
-import com.fountainpdl.archives.core.model.formatByteSize
 import com.fountainpdl.archives.core.settings.AppSettings
 import com.fountainpdl.archives.core.settings.ViewMode
 import com.fountainpdl.archives.core.storage.FileItem
-import com.fountainpdl.archives.core.storage.FileRef
 import com.fountainpdl.archives.core.storage.FullAccess
 import com.fountainpdl.archives.core.storage.ListResult
 import com.fountainpdl.archives.core.storage.ListingOptions
+import com.fountainpdl.archives.core.storage.ScanHit
 import com.fountainpdl.archives.core.storage.SortField
 import com.fountainpdl.archives.core.storage.StorageLocation
-import com.fountainpdl.archives.core.storage.arrange
-import com.fountainpdl.archives.core.storage.extensionOf
+import com.fountainpdl.archives.core.storage.TypeFilter
+import kotlinx.coroutines.delay
 
 @Composable
-internal fun BrowseScreen(state: AppUiState, controller: AppController, actions: PlatformActions) {
-    // Keeps each folder's scroll position while moving up and down the tree.
-    val scrollStates = rememberSaveableStateHolder()
+internal fun BrowseScreen(state: AppUiState, host: ItemHost) {
     val folder = state.folder
-    if (folder == null) {
-        LocationList(state, controller, actions)
-    } else {
-        FolderView(folder, state, controller, actions) { content ->
-            scrollStates.SaveableStateProvider(folder.trail.last().ref.toString(), content)
-        }
-    }
+    if (folder == null) LocationList(state, host) else FolderView(folder, state, host)
 }
 
 @Composable
-private fun LocationList(state: AppUiState, controller: AppController, actions: PlatformActions) {
+private fun LocationList(state: AppUiState, host: ItemHost) {
+    val controller = host.controller
+    val actions = host.actions
     var forgetting by remember { mutableStateOf<StorageLocation?>(null) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Browse") {
@@ -93,7 +82,7 @@ private fun LocationList(state: AppUiState, controller: AppController, actions: 
                     }
                 }
             }
-            items(state.storage.locations) { location ->
+            items(state.storage.locations, key = { it.id }) { location ->
                 LocationCard(
                     location = location,
                     onOpen = { controller.openLocation(location) },
@@ -127,53 +116,57 @@ private fun LocationList(state: AppUiState, controller: AppController, actions: 
 }
 
 @Composable
-private fun FolderView(
-    folder: OpenFolder,
-    state: AppUiState,
-    controller: AppController,
-    actions: PlatformActions,
-    keepScroll: @Composable (@Composable () -> Unit) -> Unit,
-) {
-    var details by remember(folder.trail) { mutableStateOf<FileItem?>(null) }
+private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
+    val controller = host.controller
     val settings = state.settings
+    // Created outside the loading branch so that the scroll position survives a reload.
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(folder.trail.last().name, onBack = { controller.back() }) {
-            IconAction(FountainIcons.Refresh, "Refresh folder", onClick = controller::refreshFolder)
-            ViewMenu(settings, controller)
-            SortMenu(settings, controller)
+            IconAction(FountainIcons.Search, "Search this folder", onClick = controller::searchInCurrentFolder)
+            ViewMenu(settings, host)
+            SortMenu(settings, host)
+            FolderMenu(folder, host)
         }
-        Breadcrumbs(folder, controller)
+        Breadcrumbs(folder, host)
+        if (folder.filter != TypeFilter.ALL) {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                SupportingText("Showing folders and ${folder.filter.label.lowercase()}", Modifier.weight(1f))
+                TextButton(onClick = { controller.setFolderFilter(TypeFilter.ALL) }) { Text("Show all") }
+            }
+        }
         HorizontalDivider()
 
         when (val listing = folder.listing) {
-            Listing.Loading -> Centered { CircularProgressIndicator() }
+            Listing.Loading -> DelayedSpinner()
             is Listing.Done -> when (val result = listing.result) {
                 is ListResult.Success -> {
-                    val visible = remember(result, settings.listing) { arrange(result.items, settings.listing) }
                     if (result.mayBeIncomplete) {
                         Notice("The storage provider is still loading. Refresh to see more.")
                     }
                     if (result.unreadableCount > 0) {
                         Notice("Entries that could not be read: ${result.unreadableCount}")
                     }
-                    if (visible.isEmpty()) {
+                    if (listing.visible.isEmpty()) {
                         Centered {
                             Text(
-                                if (result.items.isEmpty()) "This folder is empty."
-                                else "Only hidden items are here. Turn on hidden files in the sort menu.",
+                                when {
+                                    result.items.isEmpty() -> "This folder is empty."
+                                    folder.filter != TypeFilter.ALL -> "Nothing here matches the filter."
+                                    else -> "Only hidden items are here. Turn on hidden files in the sort menu."
+                                },
                                 textAlign = TextAlign.Center,
                             )
                         }
                     } else {
-                        keepScroll {
-                            Items(visible, settings, actions, controller::openChild) { details = it }
-                        }
+                        Items(listing.visible, settings, host, listState, gridState)
                     }
                 }
                 ListResult.PermissionDenied -> Problem("The app does not have permission to read this folder.") {
                     if (state.storage.fullAccess == FullAccess.NOT_GRANTED) {
-                        AccessButtons(actions, showFullAccess = true)
+                        AccessButtons(host.actions, showFullAccess = true)
                     }
                     Button(onClick = controller::refreshFolder) { Text("Try again") }
                 }
@@ -186,14 +179,10 @@ private fun FolderView(
             }
         }
     }
-
-    details?.let { item ->
-        DetailsDialog(item, folder, actions) { details = null }
-    }
 }
 
 @Composable
-private fun Breadcrumbs(folder: OpenFolder, controller: AppController) {
+private fun Breadcrumbs(folder: OpenFolder, host: ItemHost) {
     val scroll = rememberLazyListState()
     LaunchedEffect(folder.trail) { scroll.scrollToItem(folder.trail.lastIndex) }
     LazyRow(state = scroll, contentPadding = PaddingValues(horizontal = 8.dp)) {
@@ -201,7 +190,7 @@ private fun Breadcrumbs(folder: OpenFolder, controller: AppController) {
             val current = index == folder.trail.lastIndex
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (index > 0) Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { controller.jumpTo(index) }, enabled = !current) {
+                TextButton(onClick = { host.controller.jumpTo(index) }, enabled = !current) {
                     Text(crumb.name, maxLines = 1)
                 }
             }
@@ -213,127 +202,65 @@ private fun Breadcrumbs(folder: OpenFolder, controller: AppController) {
 private fun Items(
     items: List<FileItem>,
     settings: AppSettings,
-    actions: PlatformActions,
-    onOpenFolder: (FileItem) -> Unit,
-    onDetails: (FileItem) -> Unit,
+    host: ItemHost,
+    listState: LazyListState,
+    gridState: LazyGridState,
 ) {
-    val activate = { item: FileItem -> if (item.isDirectory) onOpenFolder(item) else onDetails(item) }
+    val controller = host.controller
+    fun activate(item: FileItem) {
+        if (item.isDirectory) controller.openChild(item) else controller.hitFor(item)?.let(host::open)
+    }
+    fun details(item: FileItem) {
+        controller.hitFor(item)?.let(host::showDetails)
+    }
+    // Short animation when items move after sorting or filtering.
+    val moves = tween<androidx.compose.ui.unit.IntOffset>(180)
+
     if (settings.viewMode == ViewMode.GRID) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(104.dp),
+            state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(8.dp),
         ) {
-            items(items) { item ->
-                Column(
-                    modifier = Modifier.clickable { activate(item) }.padding(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    ItemIcon(item, 48)
-                    Text(
-                        displayName(item, settings.showExtensions),
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            items(items, key = { it.ref.key }, contentType = { it.isDirectory }) { item ->
+                ItemTile(
+                    item, host, settings.showExtensions, settings.showThumbnails,
+                    onClick = { activate(item) },
+                    onDetails = { details(item) },
+                    modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = moves, fadeOutSpec = null),
+                )
             }
         }
     } else {
         val compact = settings.viewMode == ViewMode.COMPACT
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(items) { item ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { activate(item) }
-                        .heightIn(min = if (compact) 48.dp else 64.dp)
-                        .padding(start = 16.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ItemIcon(item, if (compact) 22 else 30)
-                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                        Text(
-                            displayName(item, settings.showExtensions),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (!compact) {
-                            val summary = listOfNotNull(
-                                if (item.isDirectory) "Folder" else item.sizeBytes?.let(::formatByteSize),
-                                item.modifiedMillis?.let(actions::formatDateTime)?.takeIf { it.isNotEmpty() },
-                            ).joinToString("  ·  ")
-                            if (summary.isNotEmpty()) SupportingText(summary)
-                        }
-                    }
-                    IconAction(FountainIcons.Info, "Details of ${item.name}") { onDetails(item) }
-                }
+        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            items(items, key = { it.ref.key }, contentType = { it.isDirectory }) { item ->
+                ItemRow(
+                    item = item,
+                    subtitle = if (compact) null else fileSummary(item, host),
+                    host = host,
+                    showExtensions = settings.showExtensions,
+                    showThumbnails = settings.showThumbnails,
+                    compact = compact,
+                    onClick = { activate(item) },
+                    onDetails = { details(item) },
+                    modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = moves, fadeOutSpec = null),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ItemIcon(item: FileItem, size: Int) {
-    Icon(
-        imageVector = iconFor(item),
-        contentDescription = if (item.isDirectory) "Folder" else FileCategory.fromFileName(item.name).label,
-        tint = if (item.isDirectory) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        modifier = Modifier.size(size.dp),
-    )
-}
-
-private fun displayName(item: FileItem, showExtensions: Boolean): String {
-    val extension = extensionOf(item)
-    return if (showExtensions || extension.isEmpty()) item.name else item.name.dropLast(extension.length + 1)
-}
-
-@Composable
-private fun DetailsDialog(item: FileItem, folder: OpenFolder, actions: PlatformActions, onClose: () -> Unit) {
-    val location = when (val ref = item.ref) {
-        is FileRef.Path -> ref.path
-        // Document URIs are not paths, so the folder trail is shown instead.
-        is FileRef.Document -> folder.trail.joinToString(" › ") { it.name }
-    }
-    val rows = listOfNotNull(
-        "Type" to if (item.isDirectory) "Folder" else item.mimeType ?: FileCategory.fromFileName(item.name).label,
-        item.sizeBytes?.let { "Size" to "${formatByteSize(it)} ($it bytes)" },
-        item.modifiedMillis?.let { "Modified" to actions.formatDateTime(it) },
-        "Location" to location,
-        if (item.isHidden) "Hidden" to "Yes" else null,
-    )
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(item.name) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                rows.forEach { (label, value) ->
-                    Column {
-                        SupportingText(label)
-                        Text(value)
-                    }
-                }
-                if (!item.isDirectory) SupportingText("This version cannot open files yet.")
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
-    )
-}
-
-@Composable
-private fun ViewMenu(settings: AppSettings, controller: AppController) {
+private fun ViewMenu(settings: AppSettings, host: ItemHost) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconAction(FountainIcons.View, "Change view") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             ViewMode.entries.forEach { mode ->
                 CheckedItem(mode.label, settings.viewMode == mode) {
-                    controller.updateSettings { it.copy(viewMode = mode) }
+                    host.controller.updateSettings { it.copy(viewMode = mode) }
                     open = false
                 }
             }
@@ -342,12 +269,12 @@ private fun ViewMenu(settings: AppSettings, controller: AppController) {
 }
 
 @Composable
-private fun SortMenu(settings: AppSettings, controller: AppController) {
+private fun SortMenu(settings: AppSettings, host: ItemHost) {
     var open by remember { mutableStateOf(false) }
     val options = settings.listing
-    fun change(value: ListingOptions) = controller.updateSettings { it.copy(listing = value) }
+    fun change(value: ListingOptions) = host.controller.updateSettings { it.copy(listing = value) }
     Box {
-        IconAction(FountainIcons.Sort, "Sort and filter") { open = true }
+        IconAction(FountainIcons.Sort, "Sort") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             SortField.entries.forEach { field ->
                 CheckedItem(field.label, options.sortField == field) { change(options.copy(sortField = field)) }
@@ -365,11 +292,49 @@ private fun SortMenu(settings: AppSettings, controller: AppController) {
 }
 
 @Composable
+private fun FolderMenu(folder: OpenFolder, host: ItemHost) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconAction(FountainIcons.More, "More options and filters") { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Refresh") }, onClick = {
+                open = false
+                host.controller.refreshFolder()
+            })
+            val current = folder.trail.last()
+            DropdownMenuItem(text = { Text("Folder details") }, onClick = {
+                open = false
+                val item = FileItem(current.name, current.ref, true, null, null, current.name.startsWith("."))
+                host.showDetails(ScanHit(item, folder.locationId, folder.trail.dropLast(1)))
+            })
+            HorizontalDivider()
+            TypeFilter.entries.filter { it != TypeFilter.FOLDERS }.forEach { filter ->
+                CheckedItem(filter.label, folder.filter == filter) {
+                    open = false
+                    host.controller.setFolderFilter(filter)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CheckedItem(label: String, checked: Boolean, onClick: () -> Unit) {
     DropdownMenuItem(
         text = { Text((if (checked) "✓  " else "     ") + label) },
         onClick = onClick,
     )
+}
+
+/** Waits before showing, so that quick folder loads do not flash a spinner. */
+@Composable
+private fun DelayedSpinner() {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(250)
+        visible = true
+    }
+    if (visible) Centered { CircularProgressIndicator() }
 }
 
 @Composable
@@ -381,6 +346,7 @@ private fun Centered(content: @Composable () -> Unit) {
 private fun Problem(message: String, buttons: @Composable () -> Unit) {
     Centered {
         Column(
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

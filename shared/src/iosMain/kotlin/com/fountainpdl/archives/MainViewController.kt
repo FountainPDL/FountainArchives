@@ -4,6 +4,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.window.ComposeUIViewController
 import com.fountainpdl.archives.app.AppController
+import com.fountainpdl.archives.core.library.Library
+import com.fountainpdl.archives.core.library.LibraryStore
+import com.fountainpdl.archives.core.storage.FileItem
 import com.fountainpdl.archives.core.model.PlatformInfo
 import com.fountainpdl.archives.core.model.PlatformKind
 import com.fountainpdl.archives.core.settings.AppSettings
@@ -15,6 +18,7 @@ import com.fountainpdl.archives.core.storage.StorageLocation
 import com.fountainpdl.archives.core.storage.StorageSnapshot
 import com.fountainpdl.archives.ui.FountainApp
 import com.fountainpdl.archives.ui.PlatformActions
+import com.fountainpdl.archives.ui.ThumbnailSource
 import platform.UIKit.UIDevice
 import platform.UIKit.UIViewController
 
@@ -24,7 +28,7 @@ import platform.UIKit.UIViewController
  */
 fun mainViewController(versionName: String): UIViewController = ComposeUIViewController {
     val scope = rememberCoroutineScope()
-    val controller = remember { AppController(NoStorage, SessionSettings(), scope) }
+    val controller = remember { AppController(NoStorage, SessionSettings(), SessionLibrary(), scope) }
     FountainApp(
         controller = controller,
         actions = NoActions,
@@ -52,8 +56,22 @@ private class SessionSettings : SettingsStore {
     }
 }
 
+private class SessionLibrary : LibraryStore {
+    private var library = Library()
+
+    override fun load() = library
+
+    override fun save(library: Library) {
+        this.library = library
+    }
+}
+
 private object NoActions : PlatformActions {
     override val canAddFolders = false
+
+    override val thumbnails: ThumbnailSource? = null
+
+    override fun openFile(item: FileItem) = "Opening files is not available on iOS yet"
 
     override fun addFolder() = Unit
 

@@ -13,3 +13,4 @@ captures/
 keystore.properties
 *.apk
 *.aab
+smoke-out/

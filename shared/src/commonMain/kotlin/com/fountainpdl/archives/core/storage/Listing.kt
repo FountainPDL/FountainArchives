@@ -15,7 +15,10 @@ data class ListingOptions(
 )
 
 /** Applies the hidden-file filter and sort order. Unknown sizes and dates sort as smallest. */
-fun arrange(items: List<FileItem>, options: ListingOptions): List<FileItem> {
+fun arrange(items: List<FileItem>, options: ListingOptions): List<FileItem> =
+    items.filter { options.showHidden || !it.isHidden }.sortedWith(itemComparator(options))
+
+fun itemComparator(options: ListingOptions): Comparator<FileItem> {
     val byName = Comparator<FileItem> { a, b -> compareNatural(a.name, b.name) }
     val primary: Comparator<FileItem> = when (options.sortField) {
         SortField.NAME -> byName
@@ -29,7 +32,7 @@ fun arrange(items: List<FileItem>, options: ListingOptions): List<FileItem> {
     } else {
         directed
     }
-    return items.filter { options.showHidden || !it.isHidden }.sortedWith(ordered)
+    return ordered
 }
 
 /** Extension without the dot, lower-cased. Folders and dot-files have none. */

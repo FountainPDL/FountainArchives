@@ -16,13 +16,29 @@ android {
         versionName = providers.gradleProperty("fountain.versionName").get()
     }
 
+    // Optional permanent signing key, supplied by CI from GitHub Secrets. Nothing secret lives in the repo.
+    val keystoreFile = providers.environmentVariable("FOUNTAIN_KEYSTORE_FILE").orNull
+    val permanentSigning = if (!keystoreFile.isNullOrBlank() && file(keystoreFile).isFile) {
+        signingConfigs.create("permanent") {
+            storeFile = file(keystoreFile)
+            storePassword = providers.environmentVariable("FOUNTAIN_KEYSTORE_PASSWORD").get()
+            keyAlias = providers.environmentVariable("FOUNTAIN_KEY_ALIAS").get()
+            keyPassword = providers.environmentVariable("FOUNTAIN_KEY_PASSWORD").get()
+        }
+    } else null
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
         }
         release {
-            // Minification and signing are configured in the release phase.
-            isMinifyEnabled = false
+            // Optimised, non-debuggable build: this is the one to install for everyday use.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Without a permanent key the build is signed with the CI debug key so it still installs.
+            signingConfig = permanentSigning ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -35,6 +51,7 @@ android {
 dependencies {
     implementation(project(":shared"))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core)
     implementation(libs.compose.runtime)
     implementation(libs.compose.ui)
 }

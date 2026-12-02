@@ -101,6 +101,24 @@ internal object FountainIcons {
     val Up = icon("Up") { line(6f, 14f, 12f, 8f, 18f, 14f) }
     val Down = icon("Down") { line(6f, 10f, 12f, 16f, 18f, 10f) }
 
+    val Search = icon("Search") {
+        circle(10.5f, 10.5f, 6f)
+        line(15f, 15f, 20f, 20f)
+    }
+    val Star = icon("Star") {
+        line(12f, 3.5f, 14.6f, 9f, 20.5f, 9.8f, 16.2f, 14f, 17.3f, 20f)
+        line(17.3f, 20f, 12f, 17f, 6.7f, 20f, 7.8f, 14f, 3.5f, 9.8f, 9.4f, 9f, 12f, 3.5f)
+    }
+    val Clock = icon("Clock") {
+        circle(12f, 12f, 8.5f)
+        line(12f, 7f, 12f, 12f, 16f, 14f)
+    }
+    val More = icon("More") {
+        circle(12f, 5.5f, 0.8f)
+        circle(12f, 12f, 0.8f)
+        circle(12f, 18.5f, 0.8f)
+    }
+
     private fun PathBuilder.line(vararg points: Float) {
         moveTo(points[0], points[1])
         for (i in 2 until points.size step 2) lineTo(points[i], points[i + 1])

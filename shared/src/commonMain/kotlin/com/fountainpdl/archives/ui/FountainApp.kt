@@ -1,5 +1,6 @@
 package com.fountainpdl.archives.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,11 +25,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.fountainpdl.archives.app.AppController
+import com.fountainpdl.archives.app.AppUiState
 import com.fountainpdl.archives.app.Destination
 import com.fountainpdl.archives.core.model.PlatformInfo
 
@@ -37,6 +41,7 @@ private val RAIL_MIN_WIDTH = 600.dp
 private fun Destination.icon(): ImageVector = when (this) {
     Destination.HOME -> FountainIcons.Home
     Destination.BROWSE -> FountainIcons.Folder
+    Destination.SEARCH -> FountainIcons.Search
     Destination.SETTINGS -> FountainIcons.Settings
 }
 
@@ -55,15 +60,28 @@ fun FountainApp(
 
     LaunchedEffect(dark) { onDarkThemeChanged(dark) }
 
+    val host = remember(controller, actions) {
+        ItemHost(controller, actions, actions.thumbnails?.let { ThumbnailCache(it) })
+    }
+    // Keeps each screen's scroll position while moving around.
+    val screenStates = rememberSaveableStateHolder()
+
     MaterialTheme(colorScheme = fountainColorScheme(state.settings.theme, state.settings.accent, systemDark)) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints {
                 val wide = maxWidth >= RAIL_MIN_WIDTH
                 val screen: @Composable () -> Unit = {
-                    when (state.destination) {
-                        Destination.HOME -> HomeScreen(state, controller, actions)
-                        Destination.BROWSE -> BrowseScreen(state, controller, actions)
-                        Destination.SETTINGS -> SettingsScreen(state, controller, actions, platform, versionName)
+                    AnimatedContent(
+                        targetState = state,
+                        contentKey = ::screenKey,
+                        transitionSpec = { screenTransition(initialState, targetState) },
+                        label = "screen",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { shown ->
+                        // A screen that is animating out keeps drawing the state it had.
+                        screenStates.SaveableStateProvider(screenKey(shown)) {
+                            Screen(shown, host, platform, versionName)
+                        }
                     }
                 }
                 if (wide) {
@@ -106,6 +124,19 @@ fun FountainApp(
                     }
                 }
             }
+            ItemDialogs(state, host)
         }
+    }
+}
+
+@Composable
+private fun Screen(state: AppUiState, host: ItemHost, platform: PlatformInfo, versionName: String) {
+    when (state.destination) {
+        Destination.HOME -> state.page.let { page ->
+            if (page == null) HomeScreen(state, host) else HomePageScreen(page, state, host)
+        }
+        Destination.BROWSE -> BrowseScreen(state, host)
+        Destination.SEARCH -> SearchScreen(state, host)
+        Destination.SETTINGS -> SettingsScreen(state, host.controller, host.actions, platform, versionName)
     }
 }

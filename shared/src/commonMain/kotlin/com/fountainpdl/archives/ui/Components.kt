@@ -34,6 +34,7 @@ import com.fountainpdl.archives.core.storage.FileItem
 import com.fountainpdl.archives.core.storage.LocationKind
 import com.fountainpdl.archives.core.storage.SpaceInfo
 import com.fountainpdl.archives.core.storage.StorageLocation
+import com.fountainpdl.archives.core.storage.TypeFilter
 
 internal fun iconFor(item: FileItem): ImageVector {
     if (item.isDirectory) return FountainIcons.Folder
@@ -46,6 +47,17 @@ internal fun iconFor(item: FileItem): ImageVector {
         FileCategory.ARCHIVE -> FountainIcons.Archive
         FileCategory.OTHER -> FountainIcons.File
     }
+}
+
+internal fun iconFor(type: TypeFilter): ImageVector = when (type) {
+    TypeFilter.IMAGES -> FountainIcons.Image
+    TypeFilter.VIDEOS -> FountainIcons.Video
+    TypeFilter.AUDIO -> FountainIcons.Audio
+    TypeFilter.DOCUMENTS -> FountainIcons.Document
+    TypeFilter.ARCHIVES -> FountainIcons.Archive
+    TypeFilter.APPS -> FountainIcons.AppPackage
+    TypeFilter.FOLDERS -> FountainIcons.Folder
+    TypeFilter.ALL, TypeFilter.OTHER -> FountainIcons.File
 }
 
 internal fun iconFor(location: StorageLocation): ImageVector = when (location.kind) {

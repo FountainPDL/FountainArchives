@@ -15,5 +15,5 @@ fi
 [ -n "$RUN_ID" ] || { echo "No finished build found" >&2; exit 1; }
 OUT="$HOME/storage/downloads/FountainArchives-build-$RUN_ID"
 [ -e "$OUT" ] && { echo "Already downloaded: $OUT"; exit 0; }
-gh run download "$RUN_ID" -n FountainArchives-android-debug -D "$OUT"
+gh run download "$RUN_ID" -n FountainArchives-android -D "$OUT"
 echo "APK saved in Download/FountainArchives-build-$RUN_ID"

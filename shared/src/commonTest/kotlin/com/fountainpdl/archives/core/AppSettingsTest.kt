@@ -31,13 +31,10 @@ class AppSettingsTest {
     }
 
     @Test
-    fun appendsSectionsMissingFromSavedData() {
-        val decoded = AppSettings.decode(mapOf("dashboard" to "-QUICK_ACCESS,QUICK_ACCESS"))
-        assertEquals(
-            listOf(DashboardSection.QUICK_ACCESS, DashboardSection.STORAGE, DashboardSection.ADDED_FOLDERS),
-            decoded.dashboard.map { it.section },
-        )
-        assertEquals(false, decoded.dashboard.first().visible)
+    fun addsMissingSectionsAfterTheirDefaultNeighbour() {
+        val decoded = AppSettings.decode(mapOf("dashboard" to "STORAGE,-QUICK_ACCESS,QUICK_ACCESS,ADDED_FOLDERS"))
+        assertEquals(DashboardSection.entries.toList(), decoded.dashboard.map { it.section })
+        assertEquals(false, decoded.dashboard.first { it.section == DashboardSection.QUICK_ACCESS }.visible)
     }
 
     @Test

@@ -6,8 +6,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.fountainpdl.archives.app.AppController
+import com.fountainpdl.archives.core.library.Library
+import com.fountainpdl.archives.core.library.LibraryStore
 import com.fountainpdl.archives.core.model.PlatformInfo
 import com.fountainpdl.archives.core.model.PlatformKind
 import com.fountainpdl.archives.core.settings.AppSettings
@@ -24,6 +27,7 @@ import com.fountainpdl.archives.core.storage.StorageLocation
 import com.fountainpdl.archives.core.storage.StorageSnapshot
 import com.fountainpdl.archives.ui.FountainApp
 import com.fountainpdl.archives.ui.PlatformActions
+import com.fountainpdl.archives.ui.ThumbnailSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.CoroutineScope
@@ -58,8 +62,23 @@ class AppUiTest {
         }
     }
 
+    private val library = object : LibraryStore {
+        var saved = Library()
+        override fun load() = saved
+        override fun save(library: Library) {
+            saved = library
+        }
+    }
+
+    private val opened = mutableListOf<String>()
+
     private val actions = object : PlatformActions {
         override val canAddFolders = false
+        override val thumbnails: ThumbnailSource? = null
+        override fun openFile(item: FileItem): String? {
+            opened.add(item.name)
+            return null
+        }
         override fun addFolder() = Unit
         override fun forgetFolder(location: StorageLocation) = Unit
         override fun requestFullAccess() = Unit
@@ -68,7 +87,10 @@ class AppUiTest {
 
     @Test
     fun browsesFoldersAndChangesSettings() = runComposeUiTest {
-        val controller = AppController(gateway, store, CoroutineScope(Dispatchers.Unconfined))
+        val controller = AppController(
+            gateway, store, library, CoroutineScope(Dispatchers.Unconfined),
+            computeDispatcher = Dispatchers.Unconfined, searchDelayMillis = 0,
+        )
         setContent {
             FountainApp(controller, actions, PlatformInfo(PlatformKind.DESKTOP, "test"), "test")
         }
@@ -79,7 +101,13 @@ class AppUiTest {
 
         onNodeWithContentDescription("Details of notes.txt").performClick()
         onNodeWithText("12 B (12 bytes)").assertExists()
+        onNodeWithText("Add to favourites").performScrollTo().performClick()
         onNodeWithText("Close").performClick()
+        assertEquals(listOf("notes.txt"), library.saved.favorites.map { it.name })
+
+        onNodeWithText("notes.txt").performClick()
+        assertEquals(listOf("notes.txt"), opened)
+        assertEquals(listOf("notes.txt"), library.saved.recent.map { it.name })
 
         onNodeWithText("Projects").performClick()
         onNodeWithText("This folder is empty.").assertExists()
@@ -89,6 +117,17 @@ class AppUiTest {
         onNodeWithText("Grid", substring = true).performClick()
         onNodeWithText("notes.txt").assertExists()
         assertEquals(ViewMode.GRID, store.saved.viewMode)
+
+        onNodeWithTag("nav-SEARCH").performClick()
+        onNodeWithTag("search-field").performTextInput("note")
+        waitForIdle()
+        onNodeWithText("Found: 1").assertExists()
+
+        onNodeWithTag("nav-HOME").performClick()
+        onNodeWithText("Documents").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("Found: 1").assertExists()
+        onNodeWithContentDescription("Back").performClick()
 
         onNodeWithTag("nav-SETTINGS").performClick()
         onNodeWithText("AMOLED").performScrollTo().performClick()

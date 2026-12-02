@@ -59,6 +59,7 @@ object FileSystemLister {
             sizeBytes = if (attributes.isRegularFile) attributes.size() else null,
             modifiedMillis = attributes.lastModifiedTime().toMillis().takeIf { it > 0 },
             isHidden = hidden,
+            isLink = Files.isSymbolicLink(path),
         )
     }
 

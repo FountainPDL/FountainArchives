@@ -1,5 +1,6 @@
 package com.fountainpdl.archives.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,11 +11,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,6 +78,9 @@ internal fun SettingsScreen(
                     Toggle("Show hidden files", listing.showHidden) { on ->
                         controller.updateSettings { it.copy(listing = it.listing.copy(showHidden = on)) }
                     }
+                    Toggle("Show thumbnails", settings.showThumbnails) { on ->
+                        controller.updateSettings { it.copy(showThumbnails = on) }
+                    }
                     Toggle("Show file extensions", settings.showExtensions) { on ->
                         controller.updateSettings { it.copy(showExtensions = on) }
                     }
@@ -110,11 +116,27 @@ internal fun SettingsScreen(
                     )
                     AccessButtons(actions, showFullAccess = state.storage.fullAccess != FullAccess.NOT_APPLICABLE)
                     SupportingText(
-                        "This version only reads file and folder listings. It does not change your files, " +
-                            "and it contains no advertising, analytics or network features.",
+                        "The app reads your files to list, preview and search them, and does not change them. " +
+                            "Opening a file lets the app you choose read it. There is no advertising, " +
+                            "analytics or network feature.",
                     )
                 }
+                SectionCard("History") {
+                    SupportingText("Favourites, recently opened files and searches are stored only on this device.")
+                    OutlinedButton(onClick = controller::clearRecent, enabled = state.library.recent.isNotEmpty()) {
+                        Text("Clear recently opened")
+                    }
+                    OutlinedButton(
+                        onClick = controller::clearSearchHistory,
+                        enabled = state.library.searches.isNotEmpty(),
+                    ) { Text("Clear search history") }
+                }
                 SectionCard("About") {
+                    Image(
+                        painter = brandPainter(),
+                        contentDescription = null,
+                        modifier = Modifier.size(120.dp),
+                    )
                     Text("Fountain Archives $versionName")
                     Text("${platform.kind.label}: ${platform.osDescription}")
                     SupportingText("By FountainPDL. Archive tools and file operations are not included yet.")

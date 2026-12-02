@@ -17,6 +17,8 @@ data class FileItem(
     val modifiedMillis: Long?,
     val isHidden: Boolean,
     val mimeType: String? = null,
+    /** A symbolic link. Recursive scans do not follow links, to avoid loops. */
+    val isLink: Boolean = false,
 )
 
 data class SpaceInfo(val totalBytes: Long, val freeBytes: Long) {
