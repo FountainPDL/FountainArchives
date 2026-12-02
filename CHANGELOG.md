@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0 (unreleased): Phase 2
+
+- Smoothness: the APK to install is now an optimised release build (R8, not debuggable)
+  instead of the debug build; screens use fade and slide transitions; folder sorting runs
+  off the interface thread; revisited folders appear instantly from a small cache; list
+  rows reuse a single date formatter; lazy lists use stable keys and animate changes.
+- Icons: the artwork with background is the launcher icon, desktop window and installer
+  icon. The transparent logo is used inside the app (Home, About) and on the Android 12+
+  splash screen.
+- Home categories (Images, Videos, Audio, Documents, Archives, Apps) with a cancellable
+  scan, Favourites and Recently opened sections.
+- Search: name search with type, size and age filters, this-folder or everywhere scope,
+  progress with Stop, saved search history.
+- Folder tools: filter by type, "Calculate size" for a folder, "Show in folder" from results.
+- Thumbnails for images, plus video frames on Android (Settings can turn them off).
+- Opening files with another app (pulled forward from Phase 3). Package files are not
+  opened, and the desktop app never launches executables or scripts.
+- Android release signing can use a permanent key from GitHub Secrets; without it CI
+  signs with a temporary key.
+- CI: emulator launch test of the release APK.
+
 ## 0.2.0 (unreleased): Phase 1
 
 - Home, Browse and Settings, with a bottom bar on phones and a side rail on wide windows.

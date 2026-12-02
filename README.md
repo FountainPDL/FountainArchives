@@ -5,7 +5,7 @@
 A file manager and archive utility by FountainPDL, built with Kotlin Multiplatform
 and Compose Multiplatform.
 
-## Status: Phase 1 (0.2.0)
+## Status: Phase 2 (0.3.0)
 
 Works now:
 
@@ -14,8 +14,10 @@ Works now:
 - File and folder details.
 - Themes, accent colours, saved settings and a configurable home screen.
 - Android storage access: optional file access, or only the folders you pick.
+- Categories, search with filters, favourites, recently opened, thumbnails, folder sizes.
+- Opening a file with another app.
 
-**Not included yet:** opening files, search, file operations and archive tools. This
+**Not included yet:** file operations and archive tools. This
 version does not change your files. See [the roadmap](docs/ROADMAP.md).
 
 ## Modules
@@ -63,8 +65,15 @@ gh run view --log-failed     # shows why a build failed
 bash scripts/fetch_apk.sh    # saves the APK to Download
 ```
 
-## Installing the debug APK
+## Installing the APK
 
-The debug app id is `com.fountainpdl.archives.debug`. Each GitHub runner signs with
-its own temporary debug key, so Android may refuse to update over an older debug
-build. Uninstall the old one first. Stable release signing is planned.
+Install the artifact `FountainArchives-android` (`bash scripts/fetch_apk.sh`). It is an
+optimised release build with id `com.fountainpdl.archives`, so it installs next to the old
+debug app (`.debug`), and settings are not shared between them. The artifact
+`FountainArchives-android-debug` is only for diagnosing problems.
+
+Without a permanent key, each GitHub run signs with a temporary key, so Android may
+refuse to update over an older build; uninstall first. To keep one key, add the secrets
+`FOUNTAIN_KEYSTORE_BASE64`, `FOUNTAIN_KEYSTORE_PASSWORD`, `FOUNTAIN_KEY_ALIAS` and
+`FOUNTAIN_KEY_PASSWORD` to the repository. Keep a backup of the keystore: losing it means
+users must uninstall to update.

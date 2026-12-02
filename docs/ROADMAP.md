@@ -4,8 +4,8 @@
 |---|---|---|
 | 0 | Project foundation and CI | Done; CI passing |
 | 1 | Navigation, dashboard, saved settings, storage access onboarding, browser shell | Done; CI passing, device testing needed |
-| 2 | File browsing (thumbnails, filters), categories, recent, favourites, search | Not started |
-| 3 | File operations and operation queue | Not started |
+| 2 | File browsing (thumbnails, filters), categories, recent, favourites, search | Done; CI and emulator launch test passing, device testing needed |
+| 3 | File operations and operation queue (opening files already done) | Not started |
 | 4 | Archive browsing and extraction | Not started |
 | 5 | Archive creation and management | Not started |
 | 6 | Previews, checksums, batch rename | Not started |
