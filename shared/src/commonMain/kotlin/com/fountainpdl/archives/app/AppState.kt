@@ -1,6 +1,8 @@
 package com.fountainpdl.archives.app
 
 import com.fountainpdl.archives.core.library.Library
+import com.fountainpdl.archives.core.operations.OperationJob
+import com.fountainpdl.archives.core.operations.OperationKind
 import com.fountainpdl.archives.core.settings.AppSettings
 import com.fountainpdl.archives.core.storage.Crumb
 import com.fountainpdl.archives.core.storage.FileItem
@@ -57,6 +59,9 @@ data class SearchState(
     val results: ScanProgress? = null,
 )
 
+/** Items waiting to be pasted. [kind] is COPY or MOVE (cut). */
+data class Clipboard(val kind: OperationKind, val items: List<FileItem>, val sourceParent: FileRef)
+
 data class SizeState(val folder: FileRef, val stats: FolderStats)
 
 data class AppUiState(
@@ -72,6 +77,14 @@ data class AppUiState(
     val categoryResults: ScanProgress? = null,
     val search: SearchState = SearchState(),
     val folderSize: SizeState? = null,
+    /** False on platforms that cannot change files, which hides every editing action. */
+    val canModify: Boolean = false,
+    /** Selected items in the open folder. */
+    val selection: Set<FileRef> = emptySet(),
+    val clipboard: Clipboard? = null,
+    val jobs: List<OperationJob> = emptyList(),
+    /** A short message about something that could not be done. */
+    val notice: String? = null,
 ) {
-    val canGoBack: Boolean get() = destination != Destination.HOME || page != null
+    val canGoBack: Boolean get() = destination != Destination.HOME || page != null || selection.isNotEmpty()
 }

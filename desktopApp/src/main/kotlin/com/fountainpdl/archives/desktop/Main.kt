@@ -17,6 +17,7 @@ import com.fountainpdl.archives.platform.DesktopStorageGateway
 import com.fountainpdl.archives.platform.DesktopThumbnails
 import com.fountainpdl.archives.platform.FileLibraryStore
 import com.fountainpdl.archives.platform.FileSettingsStore
+import com.fountainpdl.archives.platform.PathFileBackend
 import com.fountainpdl.archives.ui.FountainApp
 import com.fountainpdl.archives.ui.PlatformActions
 import com.fountainpdl.archives.ui.appIconPainter
@@ -37,6 +38,7 @@ fun main() = application {
             settingsStore = FileSettingsStore(File(directory, "settings.properties")),
             libraryStore = FileLibraryStore(File(directory, "library.properties")),
             scope = scope,
+            backend = PathFileBackend(),
         )
     }
 
@@ -84,6 +86,10 @@ private object DesktopActions : PlatformActions {
         }
         return null
     }
+
+    override val canShare = false
+
+    override fun share(items: List<FileItem>) = "Sharing is not available on desktop."
 
     override fun formatDateTime(millis: Long) = com.fountainpdl.archives.platform.formatDateTime(millis)
 }

@@ -97,11 +97,14 @@ fun FountainApp(
                                 )
                             }
                         }
-                        Box(
+                        Column(
                             Modifier.weight(1f).windowInsetsPadding(
                                 WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End),
                             ),
-                        ) { screen() }
+                        ) {
+                            Box(Modifier.weight(1f)) { screen() }
+                            OperationsBar(state, host)
+                        }
                     }
                 } else {
                     Column(Modifier.fillMaxSize()) {
@@ -110,6 +113,7 @@ fun FountainApp(
                                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                             ),
                         ) { screen() }
+                        OperationsBar(state, host)
                         NavigationBar {
                             Destination.entries.forEach { destination ->
                                 NavigationBarItem(

@@ -74,6 +74,42 @@ class AndroidActions(
         }
     }
 
+    override val canShare = true
+
+    override fun share(items: List<FileItem>): String? {
+        val files = items.filter { !it.isDirectory }
+        if (files.isEmpty()) return "Folders cannot be shared. Select files instead."
+        return try {
+            val uris = ArrayList<Uri>(files.map(::shareUri))
+            val mimes = files.map { mimeOf(it) }.distinct()
+            val type = if (mimes.size == 1) mimes.first() else "*/*"
+            val intent = if (uris.size == 1) {
+                Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            }
+            intent.setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            activity.startActivity(Intent.createChooser(intent, "Share"))
+            null
+        } catch (_: ActivityNotFoundException) {
+            "No app is available to share with."
+        } catch (_: IllegalArgumentException) {
+            "One of these files is in a place that cannot be shared with other apps."
+        } catch (_: SecurityException) {
+            "Android did not allow these files to be shared."
+        }
+    }
+
+    private fun shareUri(item: FileItem): Uri = when (val ref = item.ref) {
+        is FileRef.Path -> FileProvider.getUriForFile(activity, "${activity.packageName}.files", File(ref.path))
+        is FileRef.Document -> DocumentsContract.buildDocumentUriUsingTree(Uri.parse(ref.treeUri), ref.documentId)
+    }
+
+    private fun mimeOf(item: FileItem): String {
+        val extension = item.name.substringAfterLast('.', "").lowercase()
+        return item.mimeType ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "*/*"
+    }
+
     override fun addFolder() {
         try {
             folderPicker.launch(null)
@@ -114,8 +150,15 @@ class AndroidActions(
 
     private fun keepAccess(tree: Uri) {
         try {
-            // Only read access is kept; write access will be requested when file operations exist.
-            activity.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // Read and write are both kept so that file operations work in this folder.
+            val both = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            try {
+                activity.contentResolver.takePersistableUriPermission(tree, both)
+            } catch (_: SecurityException) {
+                // Some providers offer read access only; browsing still works there.
+                activity.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                showMessage("This location allows viewing only; changing files here will not work")
+            }
         } catch (_: SecurityException) {
             showMessage("This location does not allow access to be saved")
         }

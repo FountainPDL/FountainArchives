@@ -2,6 +2,7 @@ package com.fountainpdl.archives.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +62,13 @@ internal class ItemHost(
         private set
     var message by mutableStateOf<String?>(null)
 
+    /** The editing dialog that is open, if any. */
+    var dialog by mutableStateOf<EditDialog?>(null)
+
+    fun share(items: List<FileItem>) {
+        actions.share(items)?.let { controller.showNotice(it) }
+    }
+
     fun showDetails(hit: ScanHit) {
         controller.cancelFolderSize()
         details = hit
@@ -73,6 +83,18 @@ internal class ItemHost(
         val problem = actions.openFile(hit.item)
         if (problem == null) controller.recordOpened(hit) else message = problem
     }
+}
+
+internal sealed interface EditDialog {
+    data class Rename(val item: FileItem) : EditDialog
+
+    data object NewFolder : EditDialog
+
+    data object NewFile : EditDialog
+
+    data class ConfirmDelete(val items: List<FileItem>) : EditDialog
+
+    data class Results(val jobId: Long) : EditDialog
 }
 
 private val THUMBNAIL_BUCKET_PX = 192
@@ -137,11 +159,16 @@ internal fun ItemRow(
     onClick: () -> Unit,
     onDetails: () -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    selecting: Boolean = false,
+    onLongClick: () -> Unit = onDetails,
+    longClickLabel: String = "Details",
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onDetails, onLongClickLabel = "Details")
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = longClickLabel)
             .heightIn(min = if (compact) 48.dp else 64.dp)
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -159,7 +186,11 @@ internal fun ItemRow(
                 )
             }
         }
-        IconAction(FountainIcons.Info, "Details of ${item.name}", onClick = onDetails)
+        if (selecting) {
+            Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.padding(end = 16.dp))
+        } else {
+            IconAction(FountainIcons.Info, "Details of ${item.name}", onClick = onDetails)
+        }
     }
 }
 
@@ -173,17 +204,22 @@ internal fun ItemTile(
     onClick: () -> Unit,
     onDetails: () -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    onLongClick: () -> Unit = onDetails,
+    longClickLabel: String = "Details",
 ) {
     Column(
         modifier = modifier
-            .combinedClickable(onClick = onClick, onLongClick = onDetails, onLongClickLabel = "Details")
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = longClickLabel)
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         FileIcon(item, 80.dp, host, showThumbnails)
         Text(
-            displayName(item, showExtensions),
+            (if (selected) "✓ " else "") + displayName(item, showExtensions),
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -217,6 +253,7 @@ internal fun HitRow(hit: ScanHit, state: AppUiState, host: ItemHost, modifier: M
 @Composable
 internal fun ItemDialogs(state: AppUiState, host: ItemHost) {
     host.details?.let { DetailsDialog(it, state, host) }
+    EditDialogs(state, host)
     host.message?.let { message ->
         AlertDialog(
             onDismissRequest = { host.message = null },

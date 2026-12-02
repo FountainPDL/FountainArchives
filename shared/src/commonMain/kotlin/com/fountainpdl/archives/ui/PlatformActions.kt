@@ -21,5 +21,11 @@ interface PlatformActions {
     /** Hands a file to another app. Returns null on success, or why it could not be opened. */
     fun openFile(item: FileItem): String?
 
+    /** True when files can be handed to other apps with a share sheet. */
+    val canShare: Boolean
+
+    /** Shares files with another app. Returns null on success, or why it could not be done. */
+    fun share(items: List<FileItem>): String?
+
     fun formatDateTime(millis: Long): String
 }

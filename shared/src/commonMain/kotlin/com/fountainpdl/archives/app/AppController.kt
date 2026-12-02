@@ -3,6 +3,15 @@ package com.fountainpdl.archives.app
 import com.fountainpdl.archives.core.library.Library
 import com.fountainpdl.archives.core.library.LibraryStore
 import com.fountainpdl.archives.core.library.SavedEntry
+import com.fountainpdl.archives.core.operations.ConflictDecision
+import com.fountainpdl.archives.core.operations.FileBackend
+import com.fountainpdl.archives.core.operations.FileOpException
+import com.fountainpdl.archives.core.operations.NameRules
+import com.fountainpdl.archives.core.operations.OperationEngine
+import com.fountainpdl.archives.core.operations.OperationJob
+import com.fountainpdl.archives.core.operations.OperationKind
+import com.fountainpdl.archives.core.operations.OperationQueue
+import com.fountainpdl.archives.core.operations.OperationRequest
 import com.fountainpdl.archives.core.settings.AppSettings
 import com.fountainpdl.archives.core.settings.SettingsStore
 import com.fountainpdl.archives.core.storage.Crumb
@@ -54,10 +63,14 @@ class AppController(
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val searchDelayMillis: Long = 350,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /** Null on platforms that cannot change files. */
+    private val backend: FileBackend? = null,
 ) {
     private val mutableState = MutableStateFlow(
-        AppUiState(settings = settingsStore.load(), library = libraryStore.load()),
+        AppUiState(settings = settingsStore.load(), library = libraryStore.load(), canModify = backend != null),
     )
+    private val queue: OperationQueue? =
+        backend?.let { OperationQueue(scope, OperationEngine(storage, it), ::operationFinished) }
     val state: StateFlow<AppUiState> = mutableState.asStateFlow()
 
     private val walker = TreeWalker(storage)
@@ -83,6 +96,7 @@ class AppController(
     )
 
     init {
+        queue?.let { q -> scope.launch { q.jobs.collect { jobs -> mutableState.update { it.copy(jobs = jobs) } } } }
         reloadStorage()
     }
 
@@ -103,6 +117,10 @@ class AppController(
         val current = state.value
         val folder = current.folder
         return when {
+            current.selection.isNotEmpty() -> {
+                clearSelection()
+                true
+            }
             current.destination == Destination.BROWSE && folder != null -> {
                 val returnTo = folder.returnTo
                 if (returnTo != null && folder.trail.size <= folder.entryDepth) {
@@ -166,7 +184,7 @@ class AppController(
     fun closeFolder() {
         listingJob?.cancel()
         arrangeJob?.cancel()
-        mutableState.update { it.copy(folder = null) }
+        mutableState.update { it.copy(folder = null, selection = emptySet()) }
     }
 
     fun setFolderFilter(filter: TypeFilter) {
@@ -189,7 +207,13 @@ class AppController(
             it.options == state.value.settings.listing && it.filter == target.filter
         }
         val placeholder = ready?.let { Listing.Done(it.result, it.visible) } ?: Listing.Loading
-        mutableState.update { it.copy(folder = target.copy(listing = placeholder, request = request)) }
+        val previous = state.value.folder?.trail?.last()?.ref
+        mutableState.update {
+            it.copy(
+                folder = target.copy(listing = placeholder, request = request),
+                selection = if (previous == ref) it.selection else emptySet(),
+            )
+        }
         listingJob = scope.launch {
             if (cached != null && ready == null) publish(request, cached.result)
             val result = try {
@@ -217,7 +241,11 @@ class AppController(
         mutableState.update { current ->
             val open = current.folder
             if (open?.request == request) {
-                current.copy(folder = open.copy(listing = Listing.Done(result, visible)))
+                val present = visible.mapTo(HashSet()) { it.ref }
+                current.copy(
+                    folder = open.copy(listing = Listing.Done(result, visible)),
+                    selection = if (result is ListResult.Success) current.selection.filterTo(HashSet()) { it in present } else emptySet(),
+                )
             } else {
                 current
             }
@@ -241,6 +269,154 @@ class AppController(
         val result = done.result as? ListResult.Success ?: return
         arrangeJob?.cancel()
         arrangeJob = scope.launch { publish(folder.request, result) }
+    }
+
+    // Selection and file operations
+
+    private fun openItems(): List<FileItem> =
+        ((state.value.folder?.listing as? Listing.Done)?.visible).orEmpty()
+
+    fun selectedItems(): List<FileItem> {
+        val selected = state.value.selection
+        return openItems().filter { it.ref in selected }
+    }
+
+    fun toggleSelected(item: FileItem) {
+        if (backend == null) return
+        mutableState.update {
+            it.copy(selection = if (item.ref in it.selection) it.selection - item.ref else it.selection + item.ref)
+        }
+    }
+
+    fun selectAll() {
+        mutableState.update { it.copy(selection = openItems().mapTo(HashSet()) { item -> item.ref }) }
+    }
+
+    fun clearSelection() {
+        mutableState.update { it.copy(selection = emptySet()) }
+    }
+
+    fun copySelection() = toClipboard(OperationKind.COPY)
+
+    fun cutSelection() = toClipboard(OperationKind.MOVE)
+
+    private fun toClipboard(kind: OperationKind) {
+        val parent = state.value.folder?.trail?.last()?.ref ?: return
+        val items = selectedItems()
+        if (items.isEmpty()) return
+        mutableState.update { it.copy(clipboard = Clipboard(kind, items, parent), selection = emptySet()) }
+    }
+
+    fun clearClipboard() {
+        mutableState.update { it.copy(clipboard = null) }
+    }
+
+    /** Pastes the clipboard into the open folder. Conflicts are asked about, never decided silently. */
+    fun paste() {
+        val queue = queue ?: return
+        val clipboard = state.value.clipboard ?: return
+        val target = state.value.folder?.trail?.last()?.ref ?: return
+        if (clipboard.kind == OperationKind.MOVE && clipboard.sourceParent == target) {
+            showNotice("These items are already in this folder.")
+            return
+        }
+        queue.enqueue(OperationRequest(clipboard.kind, clipboard.items, target, clipboard.sourceParent))
+        if (clipboard.kind == OperationKind.MOVE) clearClipboard()
+    }
+
+    /** Permanently deletes the selection. The screen must ask for confirmation first. */
+    fun deleteSelection() {
+        val queue = queue ?: return
+        val items = selectedItems()
+        if (items.isEmpty()) return
+        queue.enqueue(OperationRequest(OperationKind.DELETE, items, null, state.value.folder?.trail?.last()?.ref))
+        clearSelection()
+    }
+
+    fun rename(item: FileItem, newName: String) {
+        val backend = backend ?: return
+        val name = newName.trim()
+        if (name == item.name) return
+        change("rename") {
+            requireFreeName(name, except = item)
+            backend.rename(item, name)
+        }
+    }
+
+    fun createFolder(name: String) {
+        val backend = backend ?: return
+        val parent = state.value.folder?.trail?.last()?.ref ?: return
+        change("create") {
+            requireFreeName(name.trim())
+            backend.createFolder(parent, name.trim())
+        }
+    }
+
+    fun createFile(name: String) {
+        val backend = backend ?: return
+        val parent = state.value.folder?.trail?.last()?.ref ?: return
+        change("create") {
+            requireFreeName(name.trim())
+            backend.createFile(parent, name.trim())
+        }
+    }
+
+    /** Null when [name] can be used in the open folder, otherwise why not. */
+    fun nameProblem(name: String, except: FileItem? = null): String? {
+        NameRules.problem(name.trim())?.let { return it }
+        val items = ((state.value.folder?.listing as? Listing.Done)?.result as? ListResult.Success)?.items.orEmpty()
+        val clash = items.any { it.name.equals(name.trim(), ignoreCase = true) && it.ref != except?.ref }
+        return if (clash) "Something with that name is already here" else null
+    }
+
+    private fun requireFreeName(name: String, except: FileItem? = null) {
+        nameProblem(name, except)?.let { throw FileOpException(com.fountainpdl.archives.core.operations.OpErrorKind.INVALID_NAME, it) }
+    }
+
+    private fun change(label: String, block: suspend () -> Unit) {
+        scope.launch {
+            try {
+                block()
+                clearSelection()
+                refreshAfterChange()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                showNotice(error.message ?: "That did not work ($label)")
+            }
+        }
+    }
+
+    fun resolveConflict(jobId: Long, decision: ConflictDecision) = queue?.resolve(jobId, decision) ?: Unit
+
+    fun cancelJob(jobId: Long) = queue?.cancel(jobId) ?: Unit
+
+    fun dismissJob(jobId: Long) = queue?.dismiss(jobId) ?: Unit
+
+    fun dismissFinishedJobs() = queue?.dismissFinished() ?: Unit
+
+    fun showNotice(message: String) {
+        mutableState.update { it.copy(notice = message) }
+    }
+
+    fun dismissNotice() {
+        mutableState.update { it.copy(notice = null) }
+    }
+
+    private fun operationFinished(job: OperationJob) {
+        scope.launch { refreshAfterChange() }
+    }
+
+    /** Re-reads what changed without blanking the open folder. */
+    private fun refreshAfterChange() {
+        val open = state.value.folder
+        val keep = open?.trail?.last()?.ref
+        cache.keys.filter { it != keep }.forEach { cache.remove(it) }
+        if (open != null && open.listing is Listing.Done) show(open)
+        val current = state.value
+        if (current.page is HomePage.Category) scanCategory(current.page.type)
+        if (current.search.results != null) runSearch(delayed = false)
+        reloadStorage()
     }
 
     // Settings and library

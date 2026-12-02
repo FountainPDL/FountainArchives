@@ -124,11 +124,15 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
     val gridState = rememberLazyGridState()
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(folder.trail.last().name, onBack = { controller.back() }) {
-            IconAction(FountainIcons.Search, "Search this folder", onClick = controller::searchInCurrentFolder)
-            ViewMenu(settings, host)
-            SortMenu(settings, host)
-            FolderMenu(folder, host)
+        if (state.selection.isNotEmpty()) {
+            SelectionHeader(state, host)
+        } else {
+            ScreenHeader(folder.trail.last().name, onBack = { controller.back() }) {
+                IconAction(FountainIcons.Search, "Search this folder", onClick = controller::searchInCurrentFolder)
+                ViewMenu(settings, host)
+                SortMenu(settings, host)
+                FolderMenu(folder, state, host)
+            }
         }
         Breadcrumbs(folder, host)
         if (folder.filter != TypeFilter.ALL) {
@@ -139,6 +143,7 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
         }
         HorizontalDivider()
 
+        Column(Modifier.weight(1f)) {
         when (val listing = folder.listing) {
             Listing.Loading -> DelayedSpinner()
             is Listing.Done -> when (val result = listing.result) {
@@ -161,7 +166,7 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
                             )
                         }
                     } else {
-                        Items(listing.visible, settings, host, listState, gridState)
+                        Items(listing.visible, state, host, listState, gridState)
                     }
                 }
                 ListResult.PermissionDenied -> Problem("The app does not have permission to read this folder.") {
@@ -175,6 +180,45 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
                 }
                 is ListResult.Failed -> Problem(result.message) {
                     Button(onClick = controller::refreshFolder) { Text("Try again") }
+                }
+            }
+        }
+        }
+        if (state.selection.isEmpty()) PasteBar(state, host)
+    }
+}
+
+@Composable
+private fun SelectionHeader(state: AppUiState, host: ItemHost) {
+    val controller = host.controller
+    var more by remember { mutableStateOf(false) }
+    ScreenHeader("${state.selection.size} selected", onBack = { controller.clearSelection() }) {
+        IconAction(FountainIcons.Copy, "Copy", onClick = controller::copySelection)
+        IconAction(FountainIcons.Cut, "Cut", onClick = controller::cutSelection)
+        IconAction(FountainIcons.Trash, "Delete") { host.dialog = EditDialog.ConfirmDelete(controller.selectedItems()) }
+        Box {
+            IconAction(FountainIcons.More, "More actions") { more = true }
+            DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                DropdownMenuItem(text = { Text("Select all") }, onClick = {
+                    more = false
+                    controller.selectAll()
+                })
+                val only = controller.selectedItems().singleOrNull()
+                if (only != null) {
+                    DropdownMenuItem(text = { Text("Rename") }, onClick = {
+                        more = false
+                        host.dialog = EditDialog.Rename(only)
+                    })
+                    DropdownMenuItem(text = { Text("Details") }, onClick = {
+                        more = false
+                        controller.hitFor(only)?.let(host::showDetails)
+                    })
+                }
+                if (host.actions.canShare) {
+                    DropdownMenuItem(text = { Text("Share") }, onClick = {
+                        more = false
+                        host.share(controller.selectedItems())
+                    })
                 }
             }
         }
@@ -201,18 +245,27 @@ private fun Breadcrumbs(folder: OpenFolder, host: ItemHost) {
 @Composable
 private fun Items(
     items: List<FileItem>,
-    settings: AppSettings,
+    state: AppUiState,
     host: ItemHost,
     listState: LazyListState,
     gridState: LazyGridState,
 ) {
     val controller = host.controller
+    val settings = state.settings
+    val selecting = state.selection.isNotEmpty()
     fun activate(item: FileItem) {
+        if (selecting) {
+            controller.toggleSelected(item)
+            return
+        }
         if (item.isDirectory) controller.openChild(item) else controller.hitFor(item)?.let(host::open)
     }
     fun details(item: FileItem) {
         controller.hitFor(item)?.let(host::showDetails)
     }
+    // Long-press selects where files can be changed, and otherwise opens the details.
+    fun longPress(item: FileItem) = if (state.canModify) controller.toggleSelected(item) else details(item)
+    val longLabel = if (state.canModify) "Select" else "Details"
     // Short animation when items move after sorting or filtering.
     val moves = tween<androidx.compose.ui.unit.IntOffset>(180)
 
@@ -229,6 +282,9 @@ private fun Items(
                     onClick = { activate(item) },
                     onDetails = { details(item) },
                     modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = moves, fadeOutSpec = null),
+                    selected = item.ref in state.selection,
+                    onLongClick = { longPress(item) },
+                    longClickLabel = longLabel,
                 )
             }
         }
@@ -246,6 +302,10 @@ private fun Items(
                     onClick = { activate(item) },
                     onDetails = { details(item) },
                     modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = moves, fadeOutSpec = null),
+                    selected = item.ref in state.selection,
+                    selecting = selecting,
+                    onLongClick = { longPress(item) },
+                    longClickLabel = longLabel,
                 )
             }
         }
@@ -292,7 +352,7 @@ private fun SortMenu(settings: AppSettings, host: ItemHost) {
 }
 
 @Composable
-private fun FolderMenu(folder: OpenFolder, host: ItemHost) {
+private fun FolderMenu(folder: OpenFolder, state: AppUiState, host: ItemHost) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconAction(FountainIcons.More, "More options and filters") { open = true }
@@ -301,6 +361,20 @@ private fun FolderMenu(folder: OpenFolder, host: ItemHost) {
                 open = false
                 host.controller.refreshFolder()
             })
+            if (state.canModify) {
+                DropdownMenuItem(text = { Text("New folder") }, onClick = {
+                    open = false
+                    host.dialog = EditDialog.NewFolder
+                })
+                DropdownMenuItem(text = { Text("New file") }, onClick = {
+                    open = false
+                    host.dialog = EditDialog.NewFile
+                })
+                DropdownMenuItem(text = { Text("Select all") }, onClick = {
+                    open = false
+                    host.controller.selectAll()
+                })
+            }
             val current = folder.trail.last()
             DropdownMenuItem(text = { Text("Folder details") }, onClick = {
                 open = false

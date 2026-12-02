@@ -73,6 +73,10 @@ private object NoActions : PlatformActions {
 
     override fun openFile(item: FileItem) = "Opening files is not available on iOS yet"
 
+    override val canShare = false
+
+    override fun share(items: List<FileItem>) = "Sharing is not available on iOS yet"
+
     override fun addFolder() = Unit
 
     override fun forgetFolder(location: StorageLocation) = Unit

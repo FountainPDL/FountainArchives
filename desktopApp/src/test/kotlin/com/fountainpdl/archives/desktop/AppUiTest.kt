@@ -5,7 +5,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.fountainpdl.archives.app.AppController
@@ -25,11 +27,17 @@ import com.fountainpdl.archives.core.storage.SpaceInfo
 import com.fountainpdl.archives.core.storage.StorageGateway
 import com.fountainpdl.archives.core.storage.StorageLocation
 import com.fountainpdl.archives.core.storage.StorageSnapshot
+import com.fountainpdl.archives.platform.DesktopStorageGateway
+import com.fountainpdl.archives.platform.PathFileBackend
 import com.fountainpdl.archives.ui.FountainApp
 import com.fountainpdl.archives.ui.PlatformActions
 import com.fountainpdl.archives.ui.ThumbnailSource
 import kotlin.test.Test
+import java.io.File
+import java.nio.file.Files
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
@@ -82,6 +90,8 @@ class AppUiTest {
         override fun addFolder() = Unit
         override fun forgetFolder(location: StorageLocation) = Unit
         override fun requestFullAccess() = Unit
+        override val canShare = false
+        override fun share(items: List<FileItem>) = "no"
         override fun formatDateTime(millis: Long) = ""
     }
 
@@ -133,5 +143,39 @@ class AppUiTest {
         onNodeWithText("AMOLED").performScrollTo().performClick()
         waitForIdle()
         assertEquals(ThemeMode.AMOLED, store.saved.theme)
+    }
+
+    @Test
+    fun selectsAndDeletesAfterConfirmation() = runComposeUiTest {
+        val root = Files.createTempDirectory("fountain-ui-ops").toFile()
+        try {
+            File(root, "doomed.txt").writeText("x")
+            File(root, "kept.txt").writeText("y")
+            val controller = AppController(
+                DesktopStorageGateway(root), store, library, CoroutineScope(Dispatchers.Default),
+                computeDispatcher = Dispatchers.Unconfined, searchDelayMillis = 0, backend = PathFileBackend(),
+            )
+            setContent {
+                FountainApp(controller, actions, PlatformInfo(PlatformKind.DESKTOP, "test"), "test")
+            }
+            waitUntil(10_000) { runCatching { onNodeWithTag("nav-BROWSE").assertExists() }.isSuccess }
+            onNodeWithTag("nav-BROWSE").performClick()
+            waitUntil(10_000) { runCatching { onNodeWithText("Home").assertExists() }.isSuccess }
+            onNodeWithText("Home").performClick()
+            waitUntil(10_000) { runCatching { onNodeWithText("doomed.txt").assertExists() }.isSuccess }
+
+            onNodeWithText("doomed.txt").performTouchInput { longClick() }
+            onNodeWithText("1 selected").assertExists()
+            onNodeWithContentDescription("Delete").performClick()
+            onNodeWithText("Delete \"doomed.txt\"?").assertExists()
+            // Nothing is deleted until the person confirms.
+            assertTrue(File(root, "doomed.txt").exists())
+            onNodeWithTag("confirm-delete").performClick()
+            waitUntil(10_000) { !File(root, "doomed.txt").exists() }
+            assertFalse(File(root, "doomed.txt").exists())
+            assertTrue(File(root, "kept.txt").exists())
+        } finally {
+            root.deleteRecursively()
+        }
     }
 }

@@ -57,6 +57,44 @@ internal object FountainIcons {
         line(3f, 13f, 6f, 4f, 18f, 4f, 21f, 13f)
         line(7f, 16.5f, 8f, 16.5f)
     }
+    val Add = icon("Add") {
+        line(12f, 5f, 12f, 19f)
+        line(5f, 12f, 19f, 12f)
+    }
+    val Copy = icon("Copy") {
+        box(9f, 9f, 20f, 20f)
+        line(5f, 15f, 4f, 15f, 4f, 4f, 15f, 4f, 15f, 5f)
+    }
+    val Cut = icon("Cut") {
+        circle(6f, 6f, 2.5f)
+        circle(6f, 18f, 2.5f)
+        line(8f, 7.5f, 20f, 18f)
+        line(8f, 16.5f, 20f, 6f)
+    }
+    val Paste = icon("Paste") {
+        box(5f, 5f, 19f, 21f)
+        line(9f, 5f, 9f, 3f, 15f, 3f, 15f, 5f)
+        line(9f, 11f, 15f, 11f)
+        line(9f, 15f, 13f, 15f)
+    }
+    val Trash = icon("Trash") {
+        line(4f, 7f, 20f, 7f)
+        line(9f, 7f, 9f, 4f, 15f, 4f, 15f, 7f)
+        line(6f, 7f, 7f, 20f, 17f, 20f, 18f, 7f)
+        line(10f, 11f, 10f, 16f)
+        line(14f, 11f, 14f, 16f)
+    }
+    val SelectAll = icon("SelectAll") {
+        box(4f, 4f, 20f, 20f)
+        line(8f, 12f, 11f, 15f, 16f, 9f)
+    }
+    val Share = icon("Share") {
+        circle(6f, 12f, 2.5f)
+        circle(18f, 6f, 2.5f)
+        circle(18f, 18f, 2.5f)
+        line(8.2f, 10.8f, 15.8f, 7.2f)
+        line(8.2f, 13.2f, 15.8f, 16.8f)
+    }
     val Settings = icon("Settings") {
         line(4f, 7f, 13f, 7f)
         line(18f, 7f, 20f, 7f)
