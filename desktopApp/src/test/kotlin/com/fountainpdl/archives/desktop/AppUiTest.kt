@@ -158,11 +158,11 @@ class AppUiTest {
             setContent {
                 FountainApp(controller, actions, PlatformInfo(PlatformKind.DESKTOP, "test"), "test")
             }
-            waitUntil(10_000) { runCatching { onNodeWithTag("nav-BROWSE").assertExists() }.isSuccess }
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag("nav-BROWSE").assertExists() }.isSuccess }
             onNodeWithTag("nav-BROWSE").performClick()
-            waitUntil(10_000) { runCatching { onNodeWithText("Home").assertExists() }.isSuccess }
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("Home").assertExists() }.isSuccess }
             onNodeWithText("Home").performClick()
-            waitUntil(10_000) { runCatching { onNodeWithText("doomed.txt").assertExists() }.isSuccess }
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("doomed.txt").assertExists() }.isSuccess }
 
             onNodeWithText("doomed.txt").performTouchInput { longClick() }
             onNodeWithText("1 selected").assertExists()
@@ -171,7 +171,7 @@ class AppUiTest {
             // Nothing is deleted until the person confirms.
             assertTrue(File(root, "doomed.txt").exists())
             onNodeWithTag("confirm-delete").performClick()
-            waitUntil(10_000) { !File(root, "doomed.txt").exists() }
+            waitUntil(timeoutMillis = 10_000) { !File(root, "doomed.txt").exists() }
             assertFalse(File(root, "doomed.txt").exists())
             assertTrue(File(root, "kept.txt").exists())
         } finally {
