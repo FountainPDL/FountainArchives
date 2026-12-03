@@ -158,10 +158,9 @@ class AppUiTest {
             setContent {
                 FountainApp(controller, actions, PlatformInfo(PlatformKind.DESKTOP, "test"), "test")
             }
-            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag("nav-BROWSE").assertExists() }.isSuccess }
-            onNodeWithTag("nav-BROWSE").performClick()
-            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("Home").assertExists() }.isSuccess }
-            onNodeWithText("Home").performClick()
+            waitUntil(timeoutMillis = 10_000) { controller.state.value.storage.locations.isNotEmpty() }
+            // The location's name also appears on the Home tab, so it is opened directly.
+            controller.openLocation(controller.state.value.storage.locations.first { it.id == "home" })
             waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("doomed.txt").assertExists() }.isSuccess }
 
             onNodeWithText("doomed.txt").performTouchInput { longClick() }
