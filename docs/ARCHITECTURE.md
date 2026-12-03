@@ -11,10 +11,15 @@ modules when their size justifies the extra build cost.
 | `core.settings` | Settings model and the `SettingsStore` interface |
 | `app` | `AppController`: navigation, browsing and settings state as a `StateFlow` |
 | `platform` | Storage gateways and settings stores (Android, desktop, shared JVM) |
-| `core.operations` | Conflict naming and (from Phase 3) the operation engine |
+| `core.operations` | `FileBackend` (single-entry changes), `OperationEngine` (copy, move, delete of whole selections), `OperationQueue`, conflict naming and name rules |
 | `ui` | Theme and shared Compose screens |
 
 ## Decisions
+- File changes: `OperationEngine` is shared and tested on real folders. It never follows links,
+  merges folders that share a name, asks before replacing a file, copies to a temporary name
+  before replacing, and removes a moved original only after its copy succeeds. Storage-specific
+  work lives in `FileBackend` (`PathFileBackend` for paths, `AndroidFileBackend` adds SAF).
+- Delete is permanent until a trash exists (Phase 7), and the interface says so.
 - State flows down and events flow up. `AppController` is plain shared Kotlin; on
   Android an `AndroidViewModel` owns it so state survives rotation.
 - `FileRef` keeps filesystem paths and SAF document URIs as different types.

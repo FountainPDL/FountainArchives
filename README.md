@@ -5,7 +5,7 @@
 A file manager and archive utility by FountainPDL, built with Kotlin Multiplatform
 and Compose Multiplatform.
 
-## Status: Phase 2 (0.3.0)
+## Status: Phase 3 (0.4.0)
 
 Works now:
 
@@ -16,9 +16,10 @@ Works now:
 - Android storage access: optional file access, or only the folders you pick.
 - Categories, search with filters, favourites, recently opened, thumbnails, folder sizes.
 - Opening a file with another app.
+- Select files, then copy, cut and paste, delete, rename, create folders and files, and share (Android). Conflicts ask what to do; progress shows with a Cancel button.
 
-**Not included yet:** file operations and archive tools. This
-version does not change your files. See [the roadmap](docs/ROADMAP.md).
+**Not included yet:** trash and undo (delete is permanent), a separate operations history screen and archive tools. This
+version changes files only when you ask it to, and asks first before deleting or replacing. See [the roadmap](docs/ROADMAP.md).
 
 ## Modules
 

@@ -45,3 +45,22 @@ Run 46912734701 on branch `phase-2`:
 - Search and size scans on very large folder trees (limits: 50,000 folders, 3,000 results).
 - Video previews on desktop (not provided). iOS has no thumbnails or file opening.
 - Installing APKs is not supported yet.
+
+## Phase 3 (0.4.0), 2026-12-03
+Run 47002102273 on branch `phase-3`:
+- 76 shared and JVM tests passed locally, and in CI. They include 17 engine tests on real
+  folders (copy, move, replace, keep both, skip, apply to all, merge, copy onto itself,
+  folder into itself, links, cancel) and 8 controller tests (selection, clipboard, queue,
+  rename, create, name rules).
+- Desktop screen test: long-press selects, Delete asks first, and only confirming deletes.
+- Emulator (Android 14): the release APK selected a real file in Download and deleted it
+  through the screens; the file was gone afterwards and nothing crashed.
+- Lint: 0 errors. Windows and macOS installers packaged.
+
+### Not verified
+- Copy, move and replace on a real phone, including large files and low storage.
+- Folders added with the picker (SAF): create, rename, delete, move and cross-storage copy are
+  written but have not been run on a device. Folders added earlier are read-only until re-added.
+- Cancelling a large copy (the engine test cancels at a conflict prompt only).
+- Share on Android. Sharing is not available on desktop or iOS.
+- Android Download-folder access without all-files access is refused by design.

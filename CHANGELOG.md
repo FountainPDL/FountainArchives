@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 (unreleased): Phase 3
+
+- Select items (long-press), then copy, cut, paste, delete, rename, share (Android), and
+  create folders and files from the folder menu.
+- Copy and move work on whole folders, merge folders with the same name, and ask what to do
+  when a file already exists: replace, keep both, skip or cancel, with "do this for all".
+- Replacing copies to a temporary name first, so a failure cannot destroy the old file.
+  Moves delete the original only after the copy succeeded.
+- Links are never followed: they are skipped when copying or moving, and only the link is
+  removed when deleting. A folder cannot be copied into itself.
+- Operations run in a queue with progress, a Cancel button and a list of problems afterwards.
+- Delete asks for confirmation and says it is permanent (there is no trash yet).
+- Android: folders added with the picker now keep read and write access. Folders added in
+  earlier versions are read-only: remove them and add them again to change files there.
+- New tests: 25 on real folders for the engine and controller, a desktop screen test for
+  select and delete, and an emulator test that deletes a file through the screens.
+
 ## 0.3.0 (unreleased): Phase 2
 
 - Smoothness: the APK to install is now an optimised release build (R8, not debuggable)
