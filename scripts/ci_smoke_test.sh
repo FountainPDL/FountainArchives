@@ -33,14 +33,17 @@ try:
     root = ET.parse(sys.argv[1]).getroot()
 except Exception:
     sys.exit(1)
+found = []
 for n in root.iter("node"):
     if sys.argv[2] in (n.get("text"), n.get("content-desc")):
         m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds", ""))
         if m:
             a, b, c, d = map(int, m.groups())
-            print((a + c) // 2, (b + d) // 2)
-            sys.exit(0)
-sys.exit(1)
+            found.append(((a + c) // 2, (b + d) // 2))
+if not found:
+    sys.exit(1)
+# With several matches the last one is the topmost, such as a dialog button over a toolbar icon.
+print(*found[-1])
 PY
 }
 
@@ -74,6 +77,26 @@ tap_label before-browse "Browse"
 dump browse; adb exec-out screencap -p > "$OUT/browse.png"
 # Scroll the listing a few times to exercise the lazy list.
 for _ in 1 2 3; do adb shell input swipe 540 1600 540 600 200; sleep 1; done
+crashed
+
+# Real file operation: select a file and delete it through the screens.
+tap_label open-internal "Internal storage"
+tap_label open-download "Download"
+tap_label open-smoke "FountainSmoke"
+dump files
+xy="$(find_node "$OUT/files.xml" "notes-sample.txt")" || { echo "Sample file not listed"; adb exec-out screencap -p > "$OUT/files.png"; exit 1; }
+set -- $xy
+adb shell input swipe "$1" "$2" "$1" "$2" 900   # long press selects
+sleep 2
+dump selected
+has_text selected "1 selected" || { echo "Long press did not select"; adb exec-out screencap -p > "$OUT/selected.png"; exit 1; }
+tap_label press-delete "Delete"
+tap_label confirm-delete "Delete"
+sleep 3
+if adb shell ls /sdcard/Download/FountainSmoke/notes-sample.txt >/dev/null 2>&1; then
+    echo "File was not deleted"; adb exec-out screencap -p > "$OUT/after-delete.png"; exit 1
+fi
+echo "File operation worked: file deleted"
 crashed
 
 tap_label before-search "Search"
