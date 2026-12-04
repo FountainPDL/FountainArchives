@@ -103,7 +103,7 @@ internal object Readers {
                 return ArchiveOpen.Corrupt(error.message ?: "Could not read the first file")
             }
         }
-        return ZipHandle(zip, headers, entries)
+        return ArchiveOpen.Opened(ZipHandle(zip, headers, entries))
     }
 
     private fun isZipLink(header: ZipHeader): Boolean {
@@ -154,7 +154,7 @@ internal object Readers {
                     isLink = e.isAntiItem || (mode and 0xF000) == 0xA000,
                 )
             }
-            return SevenZHandle(file, password, entries)
+            return ArchiveOpen.Opened(SevenZHandle(file, password, entries))
         }
     }
 
@@ -222,7 +222,7 @@ internal object Readers {
                 entries.add(tarEntry(raw))
             }
         }
-        return TarHandle(file, format, entries)
+        return ArchiveOpen.Opened(TarHandle(file, format, entries))
     }
 
     private class TarHandle(val file: File, override val format: ArchiveFormat, override val entries: List<ArchiveEntry>) : ArchiveHandle {
@@ -251,7 +251,9 @@ internal object Readers {
         // Reading the first byte checks the header without decompressing everything.
         wrap(BufferedInputStream(FileInputStream(file)), format).use { it.read() }
         val inner = format.stem(name)
-        return SingleHandle(file, format, listOf(ArchiveEntry(inner, false, null, file.length(), file.lastModified().takeIf { it > 0 })))
+        return ArchiveOpen.Opened(
+            SingleHandle(file, format, listOf(ArchiveEntry(inner, false, null, file.length(), file.lastModified().takeIf { it > 0 }))),
+        )
     }
 
     private class SingleHandle(val file: File, override val format: ArchiveFormat, override val entries: List<ArchiveEntry>) : ArchiveHandle {
@@ -296,7 +298,7 @@ internal object Readers {
                 encrypted = h.isEncrypted,
             )
         }
-        return RarHandle(archive, headers, entries)
+        return ArchiveOpen.Opened(RarHandle(archive, headers, entries))
     }
 
     private class RarHandle(val archive: Archive, val headers: List<RarHeader>, override val entries: List<ArchiveEntry>) : ArchiveHandle {
