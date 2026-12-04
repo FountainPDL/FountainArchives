@@ -32,6 +32,7 @@ data class OperationJob(
 class OperationQueue(
     private val scope: CoroutineScope,
     private val engine: OperationEngine,
+    private val extractor: ExtractEngine? = null,
     private val onJobFinished: (OperationJob) -> Unit = {},
 ) {
     private val _jobs = MutableStateFlow<List<OperationJob>>(emptyList())
@@ -88,21 +89,25 @@ class OperationQueue(
         var outcome: OperationOutcome? = null
         val runner = scope.launch {
             change(job.id) { it.copy(status = JobStatus.RUNNING) }
-            outcome = engine.run(
-                request = job.request,
-                resolver = { conflict ->
+            val resolver = ConflictResolver { conflict ->
                     val answer = CompletableDeferred<ConflictDecision>()
                     pending[job.id] = answer
                     change(job.id) { it.copy(status = JobStatus.WAITING_FOR_CHOICE, conflict = conflict) }
                     val decision = answer.await()
                     change(job.id) { it.copy(status = JobStatus.RUNNING, conflict = null) }
                     decision
-                },
-                onProgress = { progress -> change(job.id) { it.copy(progress = progress) } },
-            )
+                }
+            val onProgress = { progress: OperationProgress -> change(job.id) { it.copy(progress = progress) } }
+            val request = job.request
+            outcome = when (request.kind) {
+                OperationKind.EXTRACT -> extractor?.extract(request, resolver, onProgress)
+                OperationKind.TEST -> extractor?.test(request, onProgress)
+                else -> engine.run(request, resolver, onProgress)
+            } ?: OperationOutcome(0, 0, listOf(Problem(job.title, "Archives cannot be opened on this device")), false)
         }
         running[job.id] = runner
         runner.join()
+        job.request.extraction?.password?.clear() // passwords do not outlive their job
         running.remove(job.id)
         pending.remove(job.id)
         val result = outcome ?: OperationOutcome(0, 0, emptyList(), cancelled = true)

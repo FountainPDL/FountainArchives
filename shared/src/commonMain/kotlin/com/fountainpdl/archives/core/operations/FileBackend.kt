@@ -1,7 +1,17 @@
 package com.fountainpdl.archives.core.operations
 
+import com.fountainpdl.archives.core.archive.ByteSink
 import com.fountainpdl.archives.core.storage.FileItem
 import com.fountainpdl.archives.core.storage.FileRef
+
+/** A file being written from a stream. Exactly one of [commit] or [abort] ends it. Calls block. */
+interface FileWriter : ByteSink {
+    /** Finishes the file and returns where it is. */
+    fun commit(): FileRef
+
+    /** Discards the partly written file. Safe to call after a failure. */
+    fun abort()
+}
 
 enum class OpErrorKind { PERMISSION, NOT_FOUND, EXISTS, NO_SPACE, INVALID_NAME, UNSUPPORTED, OTHER }
 
@@ -25,6 +35,9 @@ interface FileBackend {
 
     /** Copies one file's contents. [onBytes] receives the size of each chunk written. */
     suspend fun copyFile(source: FileItem, destinationParent: FileRef, name: String, onBytes: (Long) -> Unit): FileRef
+
+    /** Starts a new file written from a stream (used by extraction). Fails with EXISTS rather than replace. Blocking. */
+    fun openWriter(parent: FileRef, name: String, modifiedMillis: Long?): FileWriter
 
     /**
      * Moves a file or a whole folder without copying when the storage allows it. Returns null

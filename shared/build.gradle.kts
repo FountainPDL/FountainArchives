@@ -48,6 +48,25 @@ kotlin {
             implementation(libs.compose.material3)
             implementation(libs.compose.resources)
         }
+        // Pure Java archive readers, shared by Android and desktop.
+        jvmShared.dependencies {
+            implementation(libs.commons.compress)
+            implementation(libs.zip4j)
+            implementation(libs.xz)
+            implementation(libs.junrar)
+        }
+        androidMain.dependencies {
+            implementation(libs.commons.compress)
+            implementation(libs.zip4j)
+            implementation(libs.xz)
+            implementation(libs.junrar)
+        }
+        jvmMain.dependencies {
+            implementation(libs.commons.compress)
+            implementation(libs.zip4j)
+            implementation(libs.xz)
+            implementation(libs.junrar)
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
         }

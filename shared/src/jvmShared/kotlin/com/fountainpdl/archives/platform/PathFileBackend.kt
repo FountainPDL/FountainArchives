@@ -1,6 +1,7 @@
 package com.fountainpdl.archives.platform
 
 import com.fountainpdl.archives.core.operations.FileBackend
+import com.fountainpdl.archives.core.operations.FileWriter
 import com.fountainpdl.archives.core.operations.FileOpException
 import com.fountainpdl.archives.core.operations.NameRules
 import com.fountainpdl.archives.core.operations.OpErrorKind
@@ -103,6 +104,50 @@ open class PathFileBackend : FileBackend {
                 ) null else throw error
             }
         }
+
+    override fun openWriter(parent: FileRef, name: String, modifiedMillis: Long?): FileWriter {
+        val target = try {
+            child(parent, name)
+        } catch (error: Exception) {
+            throw translate(error)
+        }
+        val output = try {
+            java.io.BufferedOutputStream(Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE), 128 * 1024)
+        } catch (error: Exception) {
+            throw translate(error)
+        }
+        return object : FileWriter {
+            var open = true
+
+            override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                try {
+                    output.write(buffer, offset, length)
+                } catch (error: IOException) {
+                    throw translate(error)
+                }
+            }
+
+            override fun commit(): FileRef {
+                open = false
+                try {
+                    output.close()
+                    modifiedMillis?.takeIf { it > 0 }?.let {
+                        runCatching { Files.setLastModifiedTime(target, java.nio.file.attribute.FileTime.fromMillis(it)) }
+                    }
+                } catch (error: IOException) {
+                    runCatching { Files.deleteIfExists(target) }
+                    throw translate(error)
+                }
+                return FileRef.Path(target.toString())
+            }
+
+            override fun abort() {
+                if (open) runCatching { output.close() }
+                open = false
+                runCatching { Files.deleteIfExists(target) }
+            }
+        }
+    }
 
     protected fun pathOf(ref: FileRef): Path = when (ref) {
         is FileRef.Path -> Paths.get(ref.path)

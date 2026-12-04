@@ -3,7 +3,9 @@ package com.fountainpdl.archives.app
 import com.fountainpdl.archives.core.library.Library
 import com.fountainpdl.archives.core.library.LibraryStore
 import com.fountainpdl.archives.core.library.SavedEntry
+import com.fountainpdl.archives.core.archive.ArchiveService
 import com.fountainpdl.archives.core.operations.ConflictDecision
+import com.fountainpdl.archives.core.operations.ExtractEngine
 import com.fountainpdl.archives.core.operations.FileBackend
 import com.fountainpdl.archives.core.operations.FileOpException
 import com.fountainpdl.archives.core.operations.NameRules
@@ -65,12 +67,23 @@ class AppController(
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     /** Null on platforms that cannot change files. */
     private val backend: FileBackend? = null,
+    /** Null where archives cannot be read. */
+    private val archives: ArchiveService? = null,
+    /** Where blocking archive reading runs. */
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val mutableState = MutableStateFlow(
         AppUiState(settings = settingsStore.load(), library = libraryStore.load(), canModify = backend != null),
     )
     private val queue: OperationQueue? =
-        backend?.let { OperationQueue(scope, OperationEngine(storage, it), ::operationFinished) }
+        backend?.let {
+            OperationQueue(
+                scope,
+                OperationEngine(storage, it),
+                extractor = archives?.let { service -> ExtractEngine(storage, it, service, ioDispatcher) },
+                onJobFinished = ::operationFinished,
+            )
+        }
     val state: StateFlow<AppUiState> = mutableState.asStateFlow()
 
     private val walker = TreeWalker(storage)

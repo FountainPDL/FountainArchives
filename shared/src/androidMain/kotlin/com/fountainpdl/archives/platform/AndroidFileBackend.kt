@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.webkit.MimeTypeMap
 import com.fountainpdl.archives.core.operations.FileOpException
+import com.fountainpdl.archives.core.operations.FileWriter
 import com.fountainpdl.archives.core.operations.NameRules
 import com.fountainpdl.archives.core.operations.OpErrorKind
 import com.fountainpdl.archives.core.storage.FileItem
@@ -133,6 +134,46 @@ class AndroidFileBackend(context: Context) : PathFileBackend() {
                 if (!finished) withContext(NonCancellable) {
                     target?.let { runCatching { removeQuietly(it) } }
                 }
+            }
+        }
+    }
+
+    override fun openWriter(parent: FileRef, name: String, modifiedMillis: Long?): FileWriter {
+        if (parent !is FileRef.Document) return super.openWriter(parent, name, modifiedMillis)
+        NameRules.problem(name)?.let { throw FileOpException(OpErrorKind.INVALID_NAME, it) }
+        val ref = createDocument(parent, mimeFor(name), name)
+        val output = try {
+            java.io.BufferedOutputStream(openOutput(ref), 128 * 1024)
+        } catch (error: Exception) {
+            runCatching { removeQuietly(ref) }
+            throw if (error is FileOpException) error else translate(error)
+        }
+        return object : FileWriter {
+            var open = true
+
+            override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                try {
+                    output.write(buffer, offset, length)
+                } catch (error: java.io.IOException) {
+                    throw translate(error)
+                }
+            }
+
+            override fun commit(): FileRef {
+                open = false
+                try {
+                    output.close()
+                } catch (error: java.io.IOException) {
+                    runCatching { removeQuietly(ref) }
+                    throw translate(error)
+                }
+                return ref
+            }
+
+            override fun abort() {
+                if (open) runCatching { output.close() }
+                open = false
+                runCatching { removeQuietly(ref) }
             }
         }
     }

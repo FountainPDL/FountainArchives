@@ -9,6 +9,10 @@ composeMaterial3 = "1.9.0"
 activityCompose = "1.13.0"
 coroutines = "1.10.2"
 androidxCore = "1.17.0"
+commonsCompress = "1.28.0"
+zip4j = "2.11.5"
+xz = "1.12"
+junrar = "7.5.5"
 
 androidCompileSdk = "37"
 androidTargetSdk = "36"
@@ -25,6 +29,11 @@ compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "
 androidx-core = { module = "androidx.core:core", version.ref = "androidxCore" }
 compose-animation = { module = "org.jetbrains.compose.animation:animation", version.ref = "composeMultiplatform" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
+zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
+xz = { module = "org.tukaani:xz", version.ref = "xz" }
+junrar = { module = "com.github.junrar:junrar", version.ref = "junrar" }
 
 [plugins]
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

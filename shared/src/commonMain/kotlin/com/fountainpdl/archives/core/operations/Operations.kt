@@ -1,9 +1,31 @@
 package com.fountainpdl.archives.core.operations
 
+import com.fountainpdl.archives.core.archive.ExtractionLimits
+import com.fountainpdl.archives.core.archive.Secret
 import com.fountainpdl.archives.core.storage.FileItem
 import com.fountainpdl.archives.core.storage.FileRef
 
-enum class OperationKind(val verb: String) { COPY("Copy"), MOVE("Move"), DELETE("Delete") }
+enum class OperationKind(val verb: String) {
+    COPY("Copy"),
+    MOVE("Move"),
+    DELETE("Delete"),
+    EXTRACT("Extract"),
+    TEST("Test"),
+}
+
+/** What to take out of an archive. The password stays in memory and never appears in text. */
+data class ExtractionSpec(
+    val archive: FileItem,
+    val password: Secret? = null,
+    /** Paths of files to extract, or null for everything. */
+    val selection: Set<String>? = null,
+    /** Folder inside the archive that the person was looking at; its path is not recreated. */
+    val baseDir: String = "",
+    /** A new folder to create in the destination, or null to extract straight into it. */
+    val intoFolder: String? = null,
+    val allowHighRatio: Boolean = false,
+    val limits: ExtractionLimits = ExtractionLimits(),
+)
 
 data class OperationRequest(
     val kind: OperationKind,
@@ -12,10 +34,14 @@ data class OperationRequest(
     val destination: FileRef? = null,
     /** Folder the items came from, when every item shares one. Allows a faster move. */
     val sourceParent: FileRef? = null,
+    val extraction: ExtractionSpec? = null,
 ) {
     init {
         require(items.isNotEmpty()) { "Nothing to do" }
-        require((kind == OperationKind.DELETE) == (destination == null)) { "Only delete has no destination" }
+        val archiveJob = kind == OperationKind.EXTRACT || kind == OperationKind.TEST
+        require(archiveJob == (extraction != null)) { "Archive jobs need an extraction spec, and only they do" }
+        val needsDestination = kind == OperationKind.COPY || kind == OperationKind.MOVE || kind == OperationKind.EXTRACT
+        require(needsDestination == (destination != null)) { "Destination does not fit this kind of job" }
     }
 }
 
