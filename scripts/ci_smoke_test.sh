@@ -15,6 +15,15 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || t
 
 # Sample files so Browse and Search have something to show.
 printf 'hello\n' > "$OUT/notes-sample.txt"
+python3 - "$OUT" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1] + "/sample.zip", "w") as z:
+    z.writestr("inside.txt", "inside the archive\n")
+    z.writestr("folder/deep.txt", "deep\n")
+    z.writestr("../escape.txt", "must never be written\n")
+PY
+adb shell mkdir -p /sdcard/Download/FountainSmoke
+adb push "$OUT/sample.zip" /sdcard/Download/FountainSmoke/sample.zip >/dev/null
 adb shell mkdir -p /sdcard/Download/FountainSmoke
 adb push "$OUT/notes-sample.txt" /sdcard/Download/FountainSmoke/notes-sample.txt >/dev/null
 
@@ -83,6 +92,22 @@ crashed
 tap_label open-internal "Internal storage"
 tap_label open-download "Download"
 tap_label open-smoke "FountainSmoke"
+
+# Archives: open a zip, see inside it, extract it, and check the path-traversal entry was refused.
+tap_label open-zip "sample.zip"
+sleep 2
+dump zip
+has_text zip "inside.txt" || { echo "Archive contents not shown"; adb exec-out screencap -p > "$OUT/zip.png"; exit 1; }
+echo "Archive opened and listed"
+tap_label zip-menu "More actions"
+tap_label zip-extract "Extract here"
+sleep 4
+adb shell cat /sdcard/Download/FountainSmoke/sample/inside.txt | grep -q "inside the archive" || { echo "Extraction did not produce the file"; adb exec-out screencap -p > "$OUT/extract.png"; exit 1; }
+if adb shell ls /sdcard/Download/FountainSmoke/escape.txt /sdcard/Download/escape.txt >/dev/null 2>&1; then echo "Path traversal entry was written!"; exit 1; fi
+echo "Archive extracted safely"
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+crashed
 dump files
 xy="$(find_node "$OUT/files.xml" "notes-sample.txt")" || { echo "Sample file not listed"; adb exec-out screencap -p > "$OUT/files.png"; exit 1; }
 set -- $xy

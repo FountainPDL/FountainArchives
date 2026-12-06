@@ -28,6 +28,7 @@ import com.fountainpdl.archives.core.storage.StorageGateway
 import com.fountainpdl.archives.core.storage.StorageLocation
 import com.fountainpdl.archives.core.storage.StorageSnapshot
 import com.fountainpdl.archives.platform.DesktopStorageGateway
+import com.fountainpdl.archives.platform.JvmArchiveService
 import com.fountainpdl.archives.platform.PathFileBackend
 import com.fountainpdl.archives.ui.FountainApp
 import com.fountainpdl.archives.ui.PlatformActions
@@ -173,6 +174,45 @@ class AppUiTest {
             waitUntil(timeoutMillis = 10_000) { !File(root, "doomed.txt").exists() }
             assertFalse(File(root, "doomed.txt").exists())
             assertTrue(File(root, "kept.txt").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun opensAndExtractsAnArchive() = runComposeUiTest {
+        val root = Files.createTempDirectory("fountain-ui-zip").toFile()
+        try {
+            java.util.zip.ZipOutputStream(File(root, "pack.zip").outputStream()).use { zip ->
+                for ((name, text) in listOf("inner.txt" to "hello", "dir/x.txt" to "x", "../escape.txt" to "no")) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(name))
+                    zip.write(text.toByteArray())
+                    zip.closeEntry()
+                }
+            }
+            val service = JvmArchiveService(File(root, ".cache"))
+            val controller = AppController(
+                DesktopStorageGateway(root), store, library, CoroutineScope(Dispatchers.Default),
+                computeDispatcher = Dispatchers.Unconfined, searchDelayMillis = 0,
+                backend = PathFileBackend(), archives = service, ioDispatcher = Dispatchers.IO,
+            )
+            setContent {
+                FountainApp(controller, actions, PlatformInfo(PlatformKind.DESKTOP, "test"), "test")
+            }
+            waitUntil(timeoutMillis = 10_000) { controller.state.value.storage.locations.isNotEmpty() }
+            controller.openLocation(controller.state.value.storage.locations.first { it.id == "home" })
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("pack.zip").assertExists() }.isSuccess }
+            onNodeWithText("pack.zip").performClick()
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("inner.txt").assertExists() }.isSuccess }
+            onNodeWithText("dir").assertExists()
+
+            onNodeWithContentDescription("More actions").performClick()
+            onNodeWithText("Extract here").performClick()
+            waitUntil(timeoutMillis = 10_000) { File(root, "pack/inner.txt").exists() }
+            assertEquals("hello", File(root, "pack/inner.txt").readText())
+            assertEquals("x", File(root, "pack/dir/x.txt").readText())
+            assertFalse(File(root, "escape.txt").exists())
+            assertFalse(File(root, "pack/escape.txt").exists())
         } finally {
             root.deleteRecursively()
         }
