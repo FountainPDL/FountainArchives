@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 (unreleased): Phase 4
+
+- Browse archives like folders: zip, 7z, tar, tar.gz/.bz2/.xz, gz, bz2, xz, RAR (RAR4 and older).
+- Extract all or selected items, here or to a folder you pick; progress, cancel and a problem list.
+- Safe extraction: path traversal refused, links and special files skipped, size, entry-count and
+  compression-ratio limits (with a warning you can override), temp names while replacing.
+- Encrypted zip and 7z ask for a password; it is never stored and is wiped when the archive closes.
+- Integrity test, previews and nested archives (extracted to a cache that is cleared on close).
+- Android: archives from picker folders are copied to app cache before reading.
+- Release builds keep the archive libraries through R8.
+
 ## 0.4.0 (unreleased): Phase 3
 
 - Select items (long-press), then copy, cut, paste, delete, rename, share (Android), and

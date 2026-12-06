@@ -42,7 +42,9 @@ The project contains no hand-written Java, C or C++. Compose desktop depends on
 Skiko, which bundles native Skia libraries. Compose and AndroidX may also ship
 small prebuilt native libraries in the APK.
 
-## Archive libraries (decide in Phase 4)
-Candidates must be evaluated for licence, maintenance, Android support and format
-coverage before any format is advertised. `FileCategory.ARCHIVE` only labels names.
-Most mature options are Java libraries, which cannot be used from iOS shared code.
+## Archives (Phase 4)
+Common code defines `ArchiveService`/`ArchiveHandle` (streaming `process(wanted, visitor)`),
+`ArchiveTree`, `ExtractionPaths` (sanitising and limits) and `ExtractEngine` (plan, then stream
+on the IO dispatcher through `FileBackend.openWriter`). Implementations live in `jvmShared`
+(`JvmArchiveService`, `libs/Readers.kt`) using commons-compress, zip4j, xz and junrar.
+These are Java libraries, so iOS has no archive support yet (`archives = null`).

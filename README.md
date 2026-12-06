@@ -5,9 +5,17 @@
 A file manager and archive utility by FountainPDL, built with Kotlin Multiplatform
 and Compose Multiplatform.
 
-## Status: Phase 3 (0.4.0)
+## Status: Phase 4 (0.5.0)
 
 Works now:
+
+- Archives: open zip, 7z, tar, tar.gz/bz2/xz, gz, bz2, xz and RAR (RAR4 and older only; RAR5 is
+  reported as unsupported). Browse folders, search, preview or open files inside, open nested
+  archives, test integrity, and extract everything or a selection (here, or into a chosen folder).
+- Passwords for encrypted zip and 7z are kept in memory only, never saved, and wiped when the
+  archive closes.
+- Extraction refuses unsafe paths (`..`, absolute paths), never creates links, stops on
+  decompression bombs (asks first for suspicious ratios), and asks before replacing files.
 
 - Home screen with storage use, quick access folders and folders you added.
 - Folder browsing with breadcrumbs, list, compact and grid views, sorting and hidden files.

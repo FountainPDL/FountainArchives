@@ -64,3 +64,18 @@ Run 47002102273 on branch `phase-3`:
 - Cancelling a large copy (the engine test cancels at a conflict prompt only).
 - Share on Android. Sharing is not available on desktop or iOS.
 - Android Download-folder access without all-files access is refused by design.
+
+## Phase 4 (0.5.0), 2026-12-06
+Run 47698581023 on branch `phase-4`: all jobs passed.
+- Shared/JVM tests: extraction engine (traversal, links, conflicts, bombs, selection, duplicates,
+  failed entries, integrity test) and library tests on real archives (zip, zip-slip, AES zip
+  with right/wrong password, damaged zip, 7z, tar.gz with symlink, gzip, mislabelled, garbage).
+- Desktop screen test: open a zip, extract it, traversal entry not written.
+- Emulator (Android 14): release APK opened a zip from Download, listed it, extracted it, and
+  the `../` entry was not written.
+- Lint, Windows/Linux/macOS installers, iOS compile check passed.
+
+### Not verified
+- RAR reading (no test file), encrypted 7z, multi-GB archives.
+- Archives in picker (SAF) folders, previews and nested archives on a real device.
+- Memory and speed with very large archives; tar listing decompresses the whole file.
