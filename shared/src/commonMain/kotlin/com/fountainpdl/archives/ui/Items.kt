@@ -80,6 +80,11 @@ internal class ItemHost(
     }
 
     fun open(hit: ScanHit) {
+        if (controller.isArchive(hit.item)) {
+            controller.recordOpened(hit)
+            controller.openArchive(hit.item, hit.parentTrail.lastOrNull()?.ref)
+            return
+        }
         val problem = actions.openFile(hit.item)
         if (problem == null) controller.recordOpened(hit) else message = problem
     }

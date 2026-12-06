@@ -1,5 +1,8 @@
 package com.fountainpdl.archives.app
 
+import com.fountainpdl.archives.core.archive.ArchiveFormat
+import com.fountainpdl.archives.core.archive.ArchiveTree
+import com.fountainpdl.archives.core.archive.Secret
 import com.fountainpdl.archives.core.library.Library
 import com.fountainpdl.archives.core.operations.OperationJob
 import com.fountainpdl.archives.core.operations.OperationKind
@@ -62,6 +65,44 @@ data class SearchState(
 /** Items waiting to be pasted. [kind] is COPY or MOVE (cut). */
 data class Clipboard(val kind: OperationKind, val items: List<FileItem>, val sourceParent: FileRef)
 
+sealed interface ArchiveStatus {
+    data object Opening : ArchiveStatus
+
+    data class NeedsPassword(val wrong: Boolean) : ArchiveStatus
+
+    data class Failed(val message: String) : ArchiveStatus
+
+    data object Ready : ArchiveStatus
+}
+
+/** One archive being browsed. Opening an archive inside another adds a level. */
+data class ArchiveLevel(
+    val item: FileItem,
+    /** Folder holding the archive, when known, so "Extract here" can work. */
+    val parent: FileRef?,
+    val status: ArchiveStatus = ArchiveStatus.Opening,
+    val format: ArchiveFormat? = null,
+    val tree: ArchiveTree? = null,
+    /** Folder inside the archive that is showing. */
+    val dir: String = "",
+    val selection: Set<String> = emptySet(),
+    val filter: String = "",
+    val hasEncrypted: Boolean = false,
+    val password: Secret? = null,
+)
+
+/** Extraction that looks like a decompression bomb, waiting for the person to confirm. */
+data class ExtractWarning(val message: String, val destination: FileRef, val intoFolder: Boolean, val selectedOnly: Boolean)
+
+data class ArchiveUiState(
+    val levels: List<ArchiveLevel>,
+    /** Short text while something slow, such as opening an archive inside an archive, is going on. */
+    val busy: String? = null,
+    val warning: ExtractWarning? = null,
+) {
+    val current: ArchiveLevel get() = levels.last()
+}
+
 data class SizeState(val folder: FileRef, val stats: FolderStats)
 
 data class AppUiState(
@@ -85,6 +126,12 @@ data class AppUiState(
     val jobs: List<OperationJob> = emptyList(),
     /** A short message about something that could not be done. */
     val notice: String? = null,
+    /** Set while an archive is open on top of the Browse screen. */
+    val archive: ArchiveUiState? = null,
+    val canOpenArchives: Boolean = false,
 ) {
-    val canGoBack: Boolean get() = destination != Destination.HOME || page != null || selection.isNotEmpty()
+    val canGoBack: Boolean get() = destination != Destination.HOME || page != null || selection.isNotEmpty() || archive != null
 }
+
+/** A folder offered when choosing where to extract. */
+data class PickerFolder(val name: String, val ref: FileRef)

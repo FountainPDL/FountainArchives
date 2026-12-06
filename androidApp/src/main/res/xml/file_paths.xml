@@ -2,4 +2,5 @@
 <paths>
     <!-- Shared and removable storage live under /storage. App private data does not. -->
     <root-path name="storage" path="/storage" />
+    <cache-path name="archive_cache" path="archives/" />
 </paths>

@@ -57,7 +57,11 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun BrowseScreen(state: AppUiState, host: ItemHost) {
     val folder = state.folder
-    if (folder == null) LocationList(state, host) else FolderView(folder, state, host)
+    when {
+        state.archive != null -> ArchiveScreen(state, host)
+        folder == null -> LocationList(state, host)
+        else -> FolderView(folder, state, host)
+    }
 }
 
 @Composable
@@ -417,7 +421,7 @@ private fun Centered(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Problem(message: String, buttons: @Composable () -> Unit) {
+internal fun Problem(message: String, buttons: @Composable () -> Unit) {
     Centered {
         Column(
             modifier = Modifier.fillMaxWidth(),

@@ -17,6 +17,7 @@ import com.fountainpdl.archives.platform.DesktopStorageGateway
 import com.fountainpdl.archives.platform.DesktopThumbnails
 import com.fountainpdl.archives.platform.FileLibraryStore
 import com.fountainpdl.archives.platform.FileSettingsStore
+import com.fountainpdl.archives.platform.JvmArchiveService
 import com.fountainpdl.archives.platform.PathFileBackend
 import com.fountainpdl.archives.ui.FountainApp
 import com.fountainpdl.archives.ui.PlatformActions
@@ -33,12 +34,16 @@ fun main() = application {
     val scope = rememberCoroutineScope()
     val controller = remember {
         val directory = settingsDirectory()
+        val archiveService = JvmArchiveService(java.nio.file.Files.createTempDirectory("fountain-archives").toFile())
+        Runtime.getRuntime().addShutdownHook(Thread { archiveService.clearCache() })
         AppController(
             storage = DesktopStorageGateway(),
             settingsStore = FileSettingsStore(File(directory, "settings.properties")),
             libraryStore = FileLibraryStore(File(directory, "library.properties")),
             scope = scope,
             backend = PathFileBackend(),
+            archives = archiveService,
+            ioDispatcher = kotlinx.coroutines.Dispatchers.IO,
         )
     }
 

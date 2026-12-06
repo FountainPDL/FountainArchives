@@ -3,9 +3,16 @@ package com.fountainpdl.archives.app
 import com.fountainpdl.archives.core.library.Library
 import com.fountainpdl.archives.core.library.LibraryStore
 import com.fountainpdl.archives.core.library.SavedEntry
+import com.fountainpdl.archives.core.archive.ArchiveFormat
+import com.fountainpdl.archives.core.archive.ArchiveOpen
 import com.fountainpdl.archives.core.archive.ArchiveService
+import com.fountainpdl.archives.core.archive.ArchiveTree
+import com.fountainpdl.archives.core.archive.CacheResult
+import com.fountainpdl.archives.core.archive.ExtractionLimits
+import com.fountainpdl.archives.core.archive.Secret
 import com.fountainpdl.archives.core.operations.ConflictDecision
 import com.fountainpdl.archives.core.operations.ExtractEngine
+import com.fountainpdl.archives.core.operations.ExtractionSpec
 import com.fountainpdl.archives.core.operations.FileBackend
 import com.fountainpdl.archives.core.operations.FileOpException
 import com.fountainpdl.archives.core.operations.NameRules
@@ -73,7 +80,7 @@ class AppController(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val mutableState = MutableStateFlow(
-        AppUiState(settings = settingsStore.load(), library = libraryStore.load(), canModify = backend != null),
+        AppUiState(settings = settingsStore.load(), library = libraryStore.load(), canModify = backend != null, canOpenArchives = archives != null),
     )
     private val queue: OperationQueue? =
         backend?.let {
@@ -119,7 +126,10 @@ class AppController(
         val current = state.value
         // Tapping the current tab returns to that tab's first screen.
         if (destination == current.destination) {
-            if (destination == Destination.BROWSE) closeFolder()
+            if (destination == Destination.BROWSE) {
+                if (current.archive != null) closeArchive()
+                closeFolder()
+            }
             if (destination == Destination.HOME) closePage()
         }
         mutableState.update { it.copy(destination = destination) }
@@ -130,6 +140,10 @@ class AppController(
         val current = state.value
         val folder = current.folder
         return when {
+            current.archive != null -> {
+                archiveBack()
+                true
+            }
             current.selection.isNotEmpty() -> {
                 clearSelection()
                 true
@@ -282,6 +296,235 @@ class AppController(
         val result = done.result as? ListResult.Success ?: return
         arrangeJob?.cancel()
         arrangeJob = scope.launch { publish(folder.request, result) }
+    }
+
+    // Archives
+
+    fun isArchive(item: FileItem): Boolean =
+        archives != null && !item.isDirectory && ArchiveFormat.detect(item.name) != null
+
+    private var archiveRequest = 0L
+
+    /** Opens an archive for browsing. [parent] is the folder it is in, when known. */
+    fun openArchive(item: FileItem, parent: FileRef? = state.value.folder?.trail?.last()?.ref) {
+        if (!isArchive(item)) return
+        val level = ArchiveLevel(item, parent)
+        mutableState.update {
+            it.copy(archive = ArchiveUiState(listOf(level)), selection = emptySet(), destination = Destination.BROWSE)
+        }
+        loadLevel(0, null)
+    }
+
+    private fun levelAt(index: Int): ArchiveLevel? = state.value.archive?.levels?.getOrNull(index)
+
+    private fun updateLevel(index: Int, change: (ArchiveLevel) -> ArchiveLevel) {
+        mutableState.update { state ->
+            val archive = state.archive ?: return@update state
+            if (index !in archive.levels.indices) return@update state
+            state.copy(archive = archive.copy(levels = archive.levels.mapIndexed { i, l -> if (i == index) change(l) else l }))
+        }
+    }
+
+    private fun loadLevel(index: Int, password: Secret?) {
+        val service = archives ?: return
+        val level = levelAt(index) ?: return
+        val request = ++archiveRequest
+        updateLevel(index) { it.copy(status = ArchiveStatus.Opening, password = password) }
+        scope.launch {
+            val result = try {
+                service.open(level.item.ref, level.item.name, password)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                ArchiveOpen.Failed(error.message ?: "The archive could not be opened")
+            }
+            if (request != archiveRequest || levelAt(index)?.item != level.item) {
+                (result as? ArchiveOpen.Opened)?.handle?.close()
+                return@launch
+            }
+            when (result) {
+                is ArchiveOpen.Opened -> {
+                    val handle = result.handle
+                    val entries = handle.entries
+                    val format = handle.format
+                    val encrypted = handle.hasEncryptedEntries
+                    runCatching { handle.close() }
+                    val tree = withContext(computeDispatcher) { ArchiveTree(entries) }
+                    updateLevel(index) {
+                        it.copy(status = ArchiveStatus.Ready, format = format, tree = tree, hasEncrypted = encrypted, dir = "", selection = emptySet())
+                    }
+                }
+                ArchiveOpen.NeedsPassword -> updateLevel(index) { it.copy(status = ArchiveStatus.NeedsPassword(false), password = null) }
+                ArchiveOpen.WrongPassword -> updateLevel(index) { it.copy(status = ArchiveStatus.NeedsPassword(true), password = null) }
+                is ArchiveOpen.Unsupported -> updateLevel(index) { it.copy(status = ArchiveStatus.Failed(result.message)) }
+                is ArchiveOpen.Corrupt -> updateLevel(index) { it.copy(status = ArchiveStatus.Failed("The archive looks damaged: ${result.message}")) }
+                is ArchiveOpen.Failed -> updateLevel(index) { it.copy(status = ArchiveStatus.Failed(result.message)) }
+            }
+        }
+    }
+
+    /** The password stays in memory for this archive only. */
+    fun submitArchivePassword(password: String) {
+        val archive = state.value.archive ?: return
+        if (password.isEmpty()) return
+        loadLevel(archive.levels.lastIndex, Secret(password))
+    }
+
+    /** Goes up one step inside the archive, or out of it. */
+    fun archiveBack() {
+        val archive = state.value.archive ?: return
+        val level = archive.current
+        when {
+            level.selection.isNotEmpty() -> updateLevel(archive.levels.lastIndex) { it.copy(selection = emptySet()) }
+            level.filter.isNotEmpty() -> updateLevel(archive.levels.lastIndex) { it.copy(filter = "") }
+            level.dir.isNotEmpty() -> updateLevel(archive.levels.lastIndex) {
+                it.copy(dir = it.dir.substringBeforeLast('/', ""), selection = emptySet())
+            }
+            archive.levels.size > 1 -> mutableState.update {
+                it.copy(archive = archive.copy(levels = archive.levels.dropLast(1), busy = null, warning = null))
+            }
+            else -> closeArchive()
+        }
+    }
+
+    fun closeArchive() {
+        archiveRequest++
+        state.value.archive?.levels?.forEach { it.password?.clear() }
+        mutableState.update { it.copy(archive = null) }
+        archives?.clearCache()
+    }
+
+    fun archiveOpenFolder(path: String) {
+        val index = state.value.archive?.levels?.lastIndex ?: return
+        updateLevel(index) { it.copy(dir = path, selection = emptySet(), filter = "") }
+    }
+
+    fun setArchiveFilter(text: String) {
+        val index = state.value.archive?.levels?.lastIndex ?: return
+        updateLevel(index) { it.copy(filter = text, selection = emptySet()) }
+    }
+
+    fun toggleArchiveSelected(path: String) {
+        val index = state.value.archive?.levels?.lastIndex ?: return
+        updateLevel(index) { it.copy(selection = if (path in it.selection) it.selection - path else it.selection + path) }
+    }
+
+    fun selectAllInArchive() {
+        val archive = state.value.archive ?: return
+        val level = archive.current
+        val tree = level.tree ?: return
+        val shown = if (level.filter.isBlank()) tree.children(level.dir) else tree.search(level.filter)
+        updateLevel(archive.levels.lastIndex) { it.copy(selection = shown.mapTo(HashSet()) { node -> node.path }) }
+    }
+
+    fun clearArchiveSelection() {
+        val index = state.value.archive?.levels?.lastIndex ?: return
+        updateLevel(index) { it.copy(selection = emptySet()) }
+    }
+
+    /**
+     * Opens one file from the archive: another archive is browsed as a new level, anything else is
+     * extracted to a private cache folder and handed to [open] (which shows it, never runs it).
+     */
+    fun openArchiveEntry(path: String, name: String, open: (FileItem) -> String?) {
+        val service = archives ?: return
+        val archive = state.value.archive ?: return
+        val level = archive.current
+        val nested = ArchiveFormat.detect(name) != null
+        val limit = if (nested) MAX_NESTED_BYTES else MAX_PREVIEW_BYTES
+        mutableState.update { it.copy(archive = archive.copy(busy = "Opening $name…")) }
+        scope.launch {
+            val result = try {
+                service.extractToCache(level.item.ref, level.item.name, level.password, path, limit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                CacheResult.Refused(error.message ?: "The file could not be read")
+            }
+            mutableState.update { s -> s.copy(archive = s.archive?.copy(busy = null)) }
+            when (result) {
+                is CacheResult.Refused -> showNotice(result.message)
+                is CacheResult.Ready -> if (nested) {
+                    val next = ArchiveLevel(result.item, null)
+                    mutableState.update { s -> s.archive?.let { a -> s.copy(archive = a.copy(levels = a.levels + next)) } ?: s }
+                    loadLevel(state.value.archive!!.levels.lastIndex, null)
+                } else {
+                    open(result.item)?.let(::showNotice)
+                }
+            }
+        }
+    }
+
+    /** Checks every file in the archive against its stored checksums, writing nothing. */
+    fun testArchive() {
+        val queue = queue ?: return showNotice("Checking archives is not available here.")
+        val level = state.value.archive?.current ?: return
+        queue.enqueue(
+            OperationRequest(
+                OperationKind.TEST, listOf(level.item), null,
+                extraction = ExtractionSpec(level.item, level.password?.let { Secret(it.copy()) }),
+            ),
+        )
+    }
+
+    /** Extracts into [destination] (or beside the archive when null), inside a new folder named after the archive. */
+    fun extract(destination: FileRef?, intoFolder: Boolean, selectedOnly: Boolean, allowHighRatio: Boolean = false) {
+        val queue = queue ?: return showNotice("Extracting is not available here.")
+        val archive = state.value.archive ?: return
+        val level = archive.current
+        val target = destination ?: level.parent ?: return showNotice("Choose where to extract with \"Extract to…\".")
+        val tree = level.tree ?: return
+        val selection = if (selectedOnly && level.selection.isNotEmpty()) tree.filesUnder(level.selection) else null
+        if (selectedOnly && level.selection.isNotEmpty() && selection.isNullOrEmpty()) {
+            return showNotice("Nothing in the selection can be extracted.")
+        }
+        val files = tree.entries.filter { !it.isDirectory && (selection == null || it.path in selection) }
+        val declared = files.sumOf { it.size ?: 0 }
+        val limits = ExtractionLimits()
+        if (!allowHighRatio) {
+            limits.ratioProblem(declared, level.item.sizeBytes ?: 0)?.let { problem ->
+                mutableState.update { it.copy(archive = archive.copy(warning = ExtractWarning(problem, target, intoFolder, selectedOnly))) }
+                return
+            }
+        }
+        mutableState.update { it.copy(archive = archive.copy(warning = null)) }
+        val format = level.format
+        val folderName = if (intoFolder) (format?.stem(level.item.name) ?: level.item.name) else null
+        queue.enqueue(
+            OperationRequest(
+                OperationKind.EXTRACT, listOf(level.item), target,
+                extraction = ExtractionSpec(
+                    archive = level.item,
+                    password = level.password?.let { Secret(it.copy()) },
+                    selection = selection,
+                    baseDir = if (selection != null) level.dir else "",
+                    intoFolder = folderName,
+                    allowHighRatio = allowHighRatio,
+                    limits = limits,
+                ),
+            ),
+        )
+    }
+
+    fun confirmExtractWarning() {
+        val warning = state.value.archive?.warning ?: return
+        extract(warning.destination, warning.intoFolder, warning.selectedOnly, allowHighRatio = true)
+    }
+
+    fun dismissExtractWarning() {
+        mutableState.update { s -> s.copy(archive = s.archive?.copy(warning = null)) }
+    }
+
+    /** Folders to choose from when picking where to extract. A null [folder] lists the storage locations. */
+    suspend fun pickerFolders(folder: FileRef?): List<PickerFolder>? {
+        if (folder == null) {
+            return state.value.storage.locations.mapNotNull { loc -> loc.root?.let { PickerFolder(loc.name, it) } }
+        }
+        return when (val result = storage.list(folder)) {
+            is ListResult.Success -> result.items.filter { it.isDirectory && !it.isLink }
+                .sortedBy { it.name.lowercase() }.map { PickerFolder(it.name, it.ref) }
+            else -> null
+        }
     }
 
     // Selection and file operations
@@ -675,4 +918,11 @@ class AppController(
             if (state.value.search.results != null) runSearch(delayed = false)
         }
     }
+
+
+    private companion object {
+        const val MAX_PREVIEW_BYTES = 256L * 1024 * 1024
+        const val MAX_NESTED_BYTES = 1024L * 1024 * 1024
+    }
 }
+

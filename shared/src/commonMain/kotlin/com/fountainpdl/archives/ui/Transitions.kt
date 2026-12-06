@@ -14,7 +14,7 @@ import com.fountainpdl.archives.app.Destination
 /** Identifies a screen. A change of key is animated; other state changes update in place. */
 internal fun screenKey(state: AppUiState): String = when (state.destination) {
     Destination.HOME -> "home/${state.page ?: ""}"
-    Destination.BROWSE -> state.folder?.let { folder ->
+    Destination.BROWSE -> if (state.archive != null) "archive/${state.archive.levels.size}" else state.folder?.let { folder ->
         "browse/${folder.locationId}/${folder.trail.size}/${folder.trail.last().ref.key}"
     } ?: "browse"
     Destination.SEARCH -> "search"
@@ -23,7 +23,7 @@ internal fun screenKey(state: AppUiState): String = when (state.destination) {
 
 private fun depth(state: AppUiState): Int = when (state.destination) {
     Destination.HOME -> if (state.page == null) 0 else 1
-    Destination.BROWSE -> state.folder?.trail?.size ?: 0
+    Destination.BROWSE -> (state.folder?.trail?.size ?: 0) + (state.archive?.let { 100 + it.levels.size } ?: 0)
     Destination.SEARCH, Destination.SETTINGS -> 0
 }
 
