@@ -103,7 +103,7 @@ internal object Readers {
                 return ArchiveOpen.Corrupt(error.message ?: "Could not read the first file")
             }
         }
-        return ArchiveOpen.Opened(ZipHandle(zip, headers, entries))
+        return ArchiveOpen.Opened(ZipHandle(zip, headers, entries, password))
     }
 
     private fun isZipLink(header: ZipHeader): Boolean {
@@ -111,7 +111,12 @@ internal object Readers {
         return attrs.size >= 4 && (attrs[3].toInt() and 0xF0) == 0xA0 // Unix mode S_IFLNK in the high bits
     }
 
-    private class ZipHandle(val zip: ZipFile, val headers: List<ZipHeader>, override val entries: List<ArchiveEntry>) : ArchiveHandle {
+    private class ZipHandle(
+        val zip: ZipFile,
+        val headers: List<ZipHeader>,
+        override val entries: List<ArchiveEntry>,
+        val password: CharArray?,
+    ) : ArchiveHandle {
         override val format = ArchiveFormat.ZIP
         override val hasEncryptedEntries = entries.any { it.encrypted }
 
@@ -126,7 +131,10 @@ internal object Readers {
             }
         }
 
-        override fun close() = zip.close()
+        override fun close() {
+            zip.close()
+            password?.fill('\u0000') // zip4j keeps using the array until the archive is closed
+        }
     }
 
     // --- 7z (Commons Compress with the pure-Java XZ library) ---------------------------------
@@ -191,7 +199,9 @@ internal object Readers {
             }
         }
 
-        override fun close() = Unit
+        override fun close() {
+            password?.fill('\u0000')
+        }
     }
 
     // --- TAR, with gzip, bzip2 and xz wrappers ------------------------------------------------
@@ -211,7 +221,7 @@ internal object Readers {
         isDirectory = raw.isDirectory,
         size = if (raw.isDirectory) 0 else raw.size,
         modifiedMillis = raw.modTime?.time,
-        isLink = !raw.isFile && !raw.isDirectory,
+        isLink = raw.isSymbolicLink || raw.isLink || raw.isCharacterDevice || raw.isBlockDevice || raw.isFIFO,
     )
 
     private fun openTar(file: File, format: ArchiveFormat): ArchiveOpen {

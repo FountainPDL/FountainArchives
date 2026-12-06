@@ -45,12 +45,16 @@ class JvmArchiveService(
         val named = ArchiveFormat.detect(name)
             ?: return@withContext ArchiveOpen.Unsupported("This file type is not a supported archive")
         val format = reconcile(named, Readers.sniff(file))
+        // The handle keeps this copy while it is open and wipes it when closed.
         val chars = password?.copy()
-        try {
+        val result = try {
             Readers.open(file, format, name, chars)
-        } finally {
+        } catch (error: Throwable) {
             chars?.fill('\u0000')
+            throw error
         }
+        if (result !is ArchiveOpen.Opened) chars?.fill('\u0000')
+        result
     }
 
     /** A file's contents win over its name, so a mislabelled archive still opens. */
