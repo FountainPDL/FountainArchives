@@ -5,9 +5,15 @@
 A file manager and archive utility by FountainPDL, built with Kotlin Multiplatform
 and Compose Multiplatform.
 
-## Status: Phase 4 (0.5.0)
+## Status: Phase 5 (0.6.0)
 
 Works now:
+
+- Create archives from selected files and folders: zip, 7z, tar, tar.gz, tar.bz2, tar.xz, and single
+  file gz, bz2, xz. Choose a name and a compression level. Zip and 7z can be password protected
+  (AES-256); the password is never saved.
+- Change a zip in place: add files and folders, remove entries, rename entries. Not available for
+  other formats or for archives in Android picker folders (copy them to a normal folder first).
 
 - Archives: open zip, 7z, tar, tar.gz/bz2/xz, gz, bz2, xz and RAR (RAR4 and older only; RAR5 is
   reported as unsupported). Browse folders, search, preview or open files inside, open nested

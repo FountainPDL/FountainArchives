@@ -47,4 +47,8 @@ Common code defines `ArchiveService`/`ArchiveHandle` (streaming `process(wanted,
 `ArchiveTree`, `ExtractionPaths` (sanitising and limits) and `ExtractEngine` (plan, then stream
 on the IO dispatcher through `FileBackend.openWriter`). Implementations live in `jvmShared`
 (`JvmArchiveService`, `libs/Readers.kt`) using commons-compress, zip4j, xz and junrar.
+Creation (Phase 5): `ArchiveCreator`/`ArchiveBuilder` in common code, `CreateEngine` (scan, name
+conflict, build to a temporary file, copy to the destination through `FileBackend.openWriter`), and
+`libs/Writers.kt` for zip4j, commons-compress and xz. Editing: `ArchiveEditor` with `libs/ZipEditor.kt`
+(zip4j rewrites the zip and swaps it in). `JvmArchiveService` implements all three interfaces.
 These are Java libraries, so iOS has no archive support yet (`archives = null`).

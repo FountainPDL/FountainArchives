@@ -79,3 +79,20 @@ Run 47698581023 on branch `phase-4`: all jobs passed.
 - RAR reading (no test file), encrypted 7z, multi-GB archives.
 - Archives in picker (SAF) folders, previews and nested archives on a real device.
 - Memory and speed with very large archives; tar listing decompresses the whole file.
+
+## Phase 5 (0.6.0), 2026-12-07
+Run on branch `phase-5` (tests, lint, APK, installers, emulator):
+- Round trips on real files: build with the engine, read back with the real readers, extract and
+  compare, for zip (store, normal, maximum), 7z (store, normal), tar, tar.gz, tar.bz2, tar.xz, gz, bz2, xz.
+- Encrypted zip and encrypted 7z: ask for a password, reject a wrong one, extract with the right one;
+  the plain text does not appear in the encrypted zip.
+- Name conflicts: keep both, replace (no temporary file left), skip and cancel leave the old archive.
+- Links left out with a reason; single-file formats refuse folders; password refused for tar.
+- Zip editing: remove files and whole folders, rename (folder contents follow), refuse clashes and bad
+  names, add files and folders, added files stay encrypted in an encrypted zip.
+
+### Not verified
+- Compress and zip editing screens on a real phone; creating archives inside Android picker (SAF) folders.
+- Very large archives (the archive is built in app cache first, so free space of about the archive size is needed).
+- 7z editing, tar editing, converting between formats, split volumes: not built yet.
+- Memory use of 7z and xz at maximum on low-memory phones (levels are capped, not measured).

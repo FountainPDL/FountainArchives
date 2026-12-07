@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 (unreleased): Phase 5
+
+- Compress: select items, More actions, Compress. Formats: zip, 7z, tar, tar.gz, tar.bz2, tar.xz,
+  gz, bz2, xz. Levels: store, fast, normal, maximum (capped so phones do not run out of memory).
+- Zip and 7z can be encrypted with AES-256. The password is held in memory only.
+- The archive is built first and only then written to its name; Cancel or a failure leaves nothing
+  behind, and replacing an existing archive swaps it in only when the new one is complete.
+- Links are not stored; unreadable items are listed as problems instead of stopping the job.
+- Zip editing: add copied files, remove entries and rename entries inside an open zip.
+- 7z archives with encrypted contents now ask for the password when opened.
+
 ## 0.5.0 (unreleased): Phase 4
 
 - Browse archives like folders: zip, 7z, tar, tar.gz/.bz2/.xz, gz, bz2, xz, RAR (RAR4 and older).
