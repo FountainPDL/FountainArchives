@@ -162,8 +162,24 @@ internal object Readers {
                     isLink = e.isAntiItem || (mode and 0xF000) == 0xA000,
                 )
             }
-            // Contents can be encrypted while the list of names is not, so ask before reading any of them.
-            if (password == null && entries.any { it.encrypted }) return ArchiveOpen.NeedsPassword
+            // Contents can be encrypted while the list of names is not, and the library only learns
+            // that when it starts decoding. Try the first file so the password is asked for up front.
+            if (password == null) {
+                try {
+                    var next = archive.nextEntry
+                    while (next != null) {
+                        if (!next.isDirectory && next.size > 0) {
+                            archive.read()
+                            break
+                        }
+                        next = archive.nextEntry
+                    }
+                } catch (error: PasswordRequiredException) {
+                    return ArchiveOpen.NeedsPassword
+                } catch (_: IOException) {
+                    // Any other problem is reported when the files are actually read.
+                }
+            }
             return ArchiveOpen.Opened(SevenZHandle(file, password, entries))
         }
     }
