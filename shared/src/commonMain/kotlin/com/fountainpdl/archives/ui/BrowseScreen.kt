@@ -218,6 +218,12 @@ private fun SelectionHeader(state: AppUiState, host: ItemHost) {
                         controller.hitFor(only)?.let(host::showDetails)
                     })
                 }
+                if (state.canCreateArchives) {
+                    DropdownMenuItem(text = { Text("Compress…") }, modifier = Modifier.testTag("compress"), onClick = {
+                        more = false
+                        host.dialog = EditDialog.Compress(controller.selectedItems())
+                    })
+                }
                 if (host.actions.canShare) {
                     DropdownMenuItem(text = { Text("Share") }, onClick = {
                         more = false

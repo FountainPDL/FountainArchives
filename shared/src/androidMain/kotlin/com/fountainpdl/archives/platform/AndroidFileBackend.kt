@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.webkit.MimeTypeMap
 import com.fountainpdl.archives.core.operations.FileOpException
+import com.fountainpdl.archives.core.operations.FileReader
 import com.fountainpdl.archives.core.operations.FileWriter
 import com.fountainpdl.archives.core.operations.NameRules
 import com.fountainpdl.archives.core.operations.OpErrorKind
@@ -135,6 +136,24 @@ class AndroidFileBackend(context: Context) : PathFileBackend() {
                     target?.let { runCatching { removeQuietly(it) } }
                 }
             }
+        }
+    }
+
+    override fun openReader(item: FileItem): FileReader {
+        if (item.ref !is FileRef.Document) return super.openReader(item)
+        val input = try {
+            openInput(item.ref)
+        } catch (error: Exception) {
+            throw if (error is FileOpException) error else translate(error)
+        }
+        return object : FileReader {
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int = try {
+                input.read(buffer, offset, length)
+            } catch (error: java.io.IOException) {
+                throw translate(error)
+            }
+
+            override fun close() = runCatching { input.close() }.let { }
         }
     }
 

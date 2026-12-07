@@ -1,6 +1,9 @@
 package com.fountainpdl.archives.platform
 
 import com.fountainpdl.archives.core.archive.ArchiveAbort
+import com.fountainpdl.archives.core.archive.ArchiveBuilder
+import com.fountainpdl.archives.core.archive.ArchiveCreator
+import com.fountainpdl.archives.core.archive.CompressionSpec
 import com.fountainpdl.archives.core.archive.ArchiveEntry
 import com.fountainpdl.archives.core.archive.ArchiveFormat
 import com.fountainpdl.archives.core.archive.ArchiveOpen
@@ -13,6 +16,7 @@ import com.fountainpdl.archives.core.operations.NameRules
 import com.fountainpdl.archives.core.storage.FileItem
 import com.fountainpdl.archives.core.storage.FileRef
 import com.fountainpdl.archives.platform.libs.Readers
+import com.fountainpdl.archives.platform.libs.Writers
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.CancellationException
@@ -31,7 +35,13 @@ class JvmArchiveService(
     private val cacheDir: File,
     private val localCopy: LocalCopy? = null,
     private val blocking: CoroutineDispatcher = Dispatchers.IO,
-) : ArchiveService {
+) : ArchiveService, ArchiveCreator {
+    override fun canCreate(format: ArchiveFormat) = format != ArchiveFormat.RAR
+
+    override fun supportsPassword(format: ArchiveFormat) = format == ArchiveFormat.ZIP || format == ArchiveFormat.SEVEN_Z
+
+    override fun begin(spec: CompressionSpec): ArchiveBuilder = Writers.begin(spec, File(cacheDir, "build"))
+
     override fun supports(format: ArchiveFormat) = true
 
     override suspend fun open(ref: FileRef, name: String, password: Secret?): ArchiveOpen = withContext(blocking) {

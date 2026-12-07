@@ -1,6 +1,7 @@
 package com.fountainpdl.archives.platform
 
 import com.fountainpdl.archives.core.operations.FileBackend
+import com.fountainpdl.archives.core.operations.FileReader
 import com.fountainpdl.archives.core.operations.FileWriter
 import com.fountainpdl.archives.core.operations.FileOpException
 import com.fountainpdl.archives.core.operations.NameRules
@@ -104,6 +105,23 @@ open class PathFileBackend : FileBackend {
                 ) null else throw error
             }
         }
+
+    override fun openReader(item: FileItem): FileReader {
+        val input = try {
+            Files.newInputStream(pathOf(item.ref))
+        } catch (error: Exception) {
+            throw translate(error)
+        }
+        return object : FileReader {
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int = try {
+                input.read(buffer, offset, length)
+            } catch (error: IOException) {
+                throw translate(error)
+            }
+
+            override fun close() = runCatching { input.close() }.let { }
+        }
+    }
 
     override fun openWriter(parent: FileRef, name: String, modifiedMillis: Long?): FileWriter {
         val target = try {

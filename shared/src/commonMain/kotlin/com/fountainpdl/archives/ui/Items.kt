@@ -97,6 +97,8 @@ internal sealed interface EditDialog {
 
     data object NewFile : EditDialog
 
+    data class Compress(val items: List<FileItem>) : EditDialog
+
     data class ConfirmDelete(val items: List<FileItem>) : EditDialog
 
     data class Results(val jobId: Long) : EditDialog

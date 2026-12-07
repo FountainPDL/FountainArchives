@@ -33,6 +33,7 @@ class OperationQueue(
     private val scope: CoroutineScope,
     private val engine: OperationEngine,
     private val extractor: ExtractEngine? = null,
+    private val creator: CreateEngine? = null,
     private val onJobFinished: (OperationJob) -> Unit = {},
 ) {
     private val _jobs = MutableStateFlow<List<OperationJob>>(emptyList())
@@ -102,12 +103,14 @@ class OperationQueue(
             outcome = when (request.kind) {
                 OperationKind.EXTRACT -> extractor?.extract(request, resolver, onProgress)
                 OperationKind.TEST -> extractor?.test(request, onProgress)
+                OperationKind.COMPRESS -> creator?.create(request, resolver, onProgress)
                 else -> engine.run(request, resolver, onProgress)
             } ?: OperationOutcome(0, 0, listOf(Problem(job.title, "Archives cannot be opened on this device")), false)
         }
         running[job.id] = runner
         runner.join()
         job.request.extraction?.password?.clear() // passwords do not outlive their job
+        job.request.compression?.password?.clear()
         running.remove(job.id)
         pending.remove(job.id)
         val result = outcome ?: OperationOutcome(0, 0, emptyList(), cancelled = true)

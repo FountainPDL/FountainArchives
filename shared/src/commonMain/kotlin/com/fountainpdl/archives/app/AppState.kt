@@ -129,6 +129,7 @@ data class AppUiState(
     /** Set while an archive is open on top of the Browse screen. */
     val archive: ArchiveUiState? = null,
     val canOpenArchives: Boolean = false,
+    val canCreateArchives: Boolean = false,
 ) {
     val canGoBack: Boolean get() = destination != Destination.HOME || page != null || selection.isNotEmpty() || archive != null
 }

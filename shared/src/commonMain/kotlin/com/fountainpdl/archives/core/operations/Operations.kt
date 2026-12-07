@@ -1,5 +1,6 @@
 package com.fountainpdl.archives.core.operations
 
+import com.fountainpdl.archives.core.archive.CompressionSpec
 import com.fountainpdl.archives.core.archive.ExtractionLimits
 import com.fountainpdl.archives.core.archive.Secret
 import com.fountainpdl.archives.core.storage.FileItem
@@ -11,6 +12,7 @@ enum class OperationKind(val verb: String) {
     DELETE("Delete"),
     EXTRACT("Extract"),
     TEST("Test"),
+    COMPRESS("Compress"),
 }
 
 /** What to take out of an archive. The password stays in memory and never appears in text. */
@@ -35,12 +37,14 @@ data class OperationRequest(
     /** Folder the items came from, when every item shares one. Allows a faster move. */
     val sourceParent: FileRef? = null,
     val extraction: ExtractionSpec? = null,
+    val compression: CompressionSpec? = null,
 ) {
     init {
         require(items.isNotEmpty()) { "Nothing to do" }
         val archiveJob = kind == OperationKind.EXTRACT || kind == OperationKind.TEST
         require(archiveJob == (extraction != null)) { "Archive jobs need an extraction spec, and only they do" }
-        val needsDestination = kind == OperationKind.COPY || kind == OperationKind.MOVE || kind == OperationKind.EXTRACT
+        require((kind == OperationKind.COMPRESS) == (compression != null)) { "Only compress jobs carry a compression spec" }
+        val needsDestination = kind == OperationKind.COPY || kind == OperationKind.MOVE || kind == OperationKind.EXTRACT || kind == OperationKind.COMPRESS
         require(needsDestination == (destination != null)) { "Destination does not fit this kind of job" }
     }
 }

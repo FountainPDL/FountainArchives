@@ -9,6 +9,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -32,6 +38,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fountainpdl.archives.app.AppController
 import com.fountainpdl.archives.app.AppUiState
+import com.fountainpdl.archives.core.archive.ArchiveFormat
+import com.fountainpdl.archives.core.archive.CompressionLevel
 import com.fountainpdl.archives.core.model.formatByteSize
 import com.fountainpdl.archives.core.operations.ConflictChoice
 import com.fountainpdl.archives.core.operations.ConflictDecision
@@ -67,6 +75,7 @@ internal fun EditDialogs(state: AppUiState, host: ItemHost) {
             controller.createFile(name)
             close()
         }
+        is EditDialog.Compress -> CompressDialog(dialog.items, controller, close)
         is EditDialog.ConfirmDelete -> DeleteDialog(dialog.items, controller, close)
         is EditDialog.Results -> state.jobs.firstOrNull { it.id == dialog.jobId }?.let { job ->
             ResultsDialog(job, host, controller, close)
@@ -287,4 +296,92 @@ internal fun PasteBar(state: AppUiState, host: ItemHost) {
             TextButton(onClick = host.controller::paste, modifier = Modifier.testTag("paste-here")) { Text("Paste here") }
         }
     }
+}
+
+
+@Composable
+private fun CompressDialog(items: List<FileItem>, controller: AppController, onDismiss: () -> Unit) {
+    val formats = controller.creatableFormats
+    val single = items.singleOrNull()
+    val baseName = single?.name?.let { if (single.isDirectory) it else it.substringBeforeLast('.', it) } ?: "Archive"
+    var format by remember { mutableStateOf(formats.firstOrNull() ?: ArchiveFormat.ZIP) }
+    var stem by remember { mutableStateOf(baseName) }
+    var level by remember { mutableStateOf(CompressionLevel.NORMAL) }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var formatMenu by remember { mutableStateOf(false) }
+    var levelMenu by remember { mutableStateOf(false) }
+    val singleOnly = format == ArchiveFormat.GZIP || format == ArchiveFormat.BZIP2 || format == ArchiveFormat.XZ
+    val name = "$stem.${format.extensions.first()}"
+    val problem = com.fountainpdl.archives.core.operations.NameRules.problem(name)
+        ?: if (singleOnly && (items.size != 1 || items.first().isDirectory)) "${format.label} holds one file. Pick ZIP, 7z or TAR for folders or several items." else null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Compress ${if (items.size == 1) items.first().name else "${items.size} items"}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = stem,
+                    onValueChange = { stem = it },
+                    label = { Text("Archive name") },
+                    singleLine = true,
+                    isError = problem != null,
+                    supportingText = { Text(problem ?: "Will be created as $name") },
+                    modifier = Modifier.fillMaxWidth().testTag("compress-name"),
+                )
+                Box {
+                    TextButton(onClick = { formatMenu = true }, modifier = Modifier.testTag("compress-format")) { Text("Format: ${format.label}") }
+                    DropdownMenu(expanded = formatMenu, onDismissRequest = { formatMenu = false }) {
+                        formats.forEach { f ->
+                            DropdownMenuItem(text = { Text(f.label) }, onClick = {
+                                format = f
+                                formatMenu = false
+                            })
+                        }
+                    }
+                }
+                Box {
+                    TextButton(onClick = { levelMenu = true }) { Text("Compression: ${level.label}") }
+                    DropdownMenu(expanded = levelMenu, onDismissRequest = { levelMenu = false }) {
+                        CompressionLevel.entries.forEach { l ->
+                            DropdownMenuItem(text = { Text(l.label) }, onClick = {
+                                level = l
+                                levelMenu = false
+                            })
+                        }
+                    }
+                }
+                if (controller.supportsPassword(format)) {
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Password (optional)") },
+                        singleLine = true,
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().testTag("compress-password"),
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = showPassword, onCheckedChange = { showPassword = it })
+                        Text("Show password")
+                    }
+                    Text(
+                        if (format == ArchiveFormat.ZIP) "Encrypted with AES-256. The password is not saved anywhere; if you forget it the files cannot be recovered."
+                        else "Encrypted with AES-256. The password is not saved; if you forget it the files cannot be recovered.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = problem == null,
+                modifier = Modifier.testTag("compress-confirm"),
+                onClick = {
+                    controller.compress(items, format, name, level, password)
+                    onDismiss()
+                },
+            ) { Text("Compress") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

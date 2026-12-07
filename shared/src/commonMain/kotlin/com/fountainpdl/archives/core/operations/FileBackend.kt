@@ -13,6 +13,14 @@ interface FileWriter : ByteSink {
     fun abort()
 }
 
+/** A file being read as a stream. Calls block. */
+interface FileReader {
+    /** Returns the number of bytes read, or -1 at the end. */
+    fun read(buffer: ByteArray, offset: Int, length: Int): Int
+
+    fun close()
+}
+
 enum class OpErrorKind { PERMISSION, NOT_FOUND, EXISTS, NO_SPACE, INVALID_NAME, UNSUPPORTED, OTHER }
 
 /** A failed storage change, with wording that can be shown to the person. */
@@ -38,6 +46,10 @@ interface FileBackend {
 
     /** Starts a new file written from a stream (used by extraction). Fails with EXISTS rather than replace. Blocking. */
     fun openWriter(parent: FileRef, name: String, modifiedMillis: Long?): FileWriter
+
+    /** Opens a file for reading as a stream (used when building archives). Blocking. */
+    fun openReader(item: FileItem): FileReader =
+        throw FileOpException(OpErrorKind.UNSUPPORTED, "Reading files is not supported here")
 
     /**
      * Moves a file or a whole folder without copying when the storage allows it. Returns null

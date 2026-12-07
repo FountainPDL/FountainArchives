@@ -11,7 +11,11 @@ import com.fountainpdl.archives.core.archive.CacheResult
 import com.fountainpdl.archives.core.archive.ExtractionLimits
 import com.fountainpdl.archives.core.archive.Secret
 import com.fountainpdl.archives.core.operations.ConflictDecision
+import com.fountainpdl.archives.core.operations.CreateEngine
 import com.fountainpdl.archives.core.operations.ExtractEngine
+import com.fountainpdl.archives.core.archive.ArchiveCreator
+import com.fountainpdl.archives.core.archive.CompressionSpec
+import com.fountainpdl.archives.core.archive.CompressionLevel
 import com.fountainpdl.archives.core.operations.ExtractionSpec
 import com.fountainpdl.archives.core.operations.FileBackend
 import com.fountainpdl.archives.core.operations.FileOpException
@@ -80,7 +84,7 @@ class AppController(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val mutableState = MutableStateFlow(
-        AppUiState(settings = settingsStore.load(), library = libraryStore.load(), canModify = backend != null, canOpenArchives = archives != null),
+        AppUiState(settings = settingsStore.load(), library = libraryStore.load(), canModify = backend != null, canOpenArchives = archives != null, canCreateArchives = archives is ArchiveCreator),
     )
     private val queue: OperationQueue? =
         backend?.let {
@@ -88,6 +92,7 @@ class AppController(
                 scope,
                 OperationEngine(storage, it),
                 extractor = archives?.let { service -> ExtractEngine(storage, it, service, ioDispatcher) },
+                creator = (archives as? ArchiveCreator)?.let { c -> CreateEngine(storage, it, c, ioDispatcher) },
                 onJobFinished = ::operationFinished,
             )
         }
@@ -504,6 +509,30 @@ class AppController(
                 ),
             ),
         )
+    }
+
+    /** Archive formats this device can write, in the order they are offered. */
+    val creatableFormats: List<ArchiveFormat> by lazy {
+        val creator = archives as? ArchiveCreator ?: return@lazy emptyList()
+        listOf(ArchiveFormat.ZIP, ArchiveFormat.SEVEN_Z, ArchiveFormat.TAR_GZ, ArchiveFormat.TAR_XZ, ArchiveFormat.TAR_BZ2, ArchiveFormat.TAR, ArchiveFormat.GZIP, ArchiveFormat.BZIP2, ArchiveFormat.XZ)
+            .filter(creator::canCreate)
+    }
+
+    fun supportsPassword(format: ArchiveFormat) = (archives as? ArchiveCreator)?.supportsPassword(format) == true
+
+    /** Builds an archive of the selection in the open folder. A blank password means none. */
+    fun compress(items: List<FileItem>, format: ArchiveFormat, name: String, level: CompressionLevel, password: String) {
+        val queue = queue ?: return showNotice("Creating archives is not available here.")
+        val folder = state.value.folder?.trail?.last()?.ref ?: return
+        if (items.isEmpty()) return
+        val secret = password.takeIf { it.isNotEmpty() && supportsPassword(format) }?.let { Secret(it) }
+        queue.enqueue(
+            OperationRequest(
+                OperationKind.COMPRESS, items, folder, folder,
+                compression = CompressionSpec(format, name.trim(), level, secret),
+            ),
+        )
+        clearSelection()
     }
 
     fun confirmExtractWarning() {
