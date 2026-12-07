@@ -162,6 +162,8 @@ internal object Readers {
                     isLink = e.isAntiItem || (mode and 0xF000) == 0xA000,
                 )
             }
+            // Contents can be encrypted while the list of names is not, so ask before reading any of them.
+            if (password == null && entries.any { it.encrypted }) return ArchiveOpen.NeedsPassword
             return ArchiveOpen.Opened(SevenZHandle(file, password, entries))
         }
     }

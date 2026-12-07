@@ -40,7 +40,7 @@ class ArchiveCreationTest {
     @AfterTest
     fun cleanUp() = root.deleteRecursively().let { }
 
-    private fun item(f: File) = FileItem(f.name, FileRef.Path(f.path), f.isDirectory, if (f.isDirectory) null else f.length(), f.lastModified(), false)
+    private fun item(f: File) = FileItem(f.name, FileRef.Path(f.path), f.isDirectory, if (f.isDirectory) null else f.length(), f.lastModified(), false, isLink = Files.isSymbolicLink(f.toPath()))
 
     private fun build(
         format: ArchiveFormat, name: String, items: List<File> = listOf(File(src, "a.txt"), File(src, "dir"), File(src, "empty")),
