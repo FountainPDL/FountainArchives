@@ -20,12 +20,22 @@ Fountain Archives should open every common file type itself, without handing off
 app. Today it opens images and uses the system for the rest. Planned built-in viewers, added
 from Phase 6 onward (earlier where cheap), in rough priority order:
 
-- Text, code, logs, JSON/XML/CSV, Markdown (with syntax highlighting, large-file safe)
+- Text, code, logs, JSON/XML/CSV, Markdown: editable, large-file safe, with the programming
+  language detected automatically (from extension, shebang and content) for highlighting
 - Images (zoom, pan, swipe, EXIF), including SVG, WebP, GIF, HEIC where the platform decodes it
 - Audio and video playback with a built-in player
-- PDF, and Office documents (docx, xlsx, pptx, odt) as read-only views
+- PDF and Office documents (docx, xlsx, pptx, odt) that can be viewed and edited and saved back, not read-only
 - eBooks (epub), fonts, hex view for unknown binaries (the fallback, so nothing is unopenable)
 - Archives (done in Phase 4) and APK details (Phase 8)
+
+## Standing goal: feature parity with ZArchiver, Files and Windows Explorer
+
+Every feature of ZArchiver, Google Files and Windows Explorer should exist on every platform,
+including features that are desktop-only today (tabs and dual-pane, drag and drop, context menus,
+keyboard shortcuts, properties dialog, details/tiles views, quick access, folder compare, and so
+on). Where a platform cannot do something natively, it will be implemented in the app. Gaps and
+the platform limits that cause them will be listed honestly in the test report rather than
+hidden. A feature checklist per app will be added to docs/PLATFORMS.md and ticked off by phase.
 
 Opening with another app stays available as an optional "Open with" action only.
 Each viewer will be listed as verified or unverified in the test report.
