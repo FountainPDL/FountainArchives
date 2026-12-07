@@ -18,6 +18,7 @@ import com.fountainpdl.archives.core.storage.FileItem
 import com.fountainpdl.archives.core.storage.FileRef
 import com.fountainpdl.archives.platform.libs.Readers
 import com.fountainpdl.archives.platform.libs.Writers
+import com.fountainpdl.archives.platform.libs.ZipEditor
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.CancellationException
