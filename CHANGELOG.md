@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- Folders named after an installed app (for example in Android/data and Android/obb) show that app's icon. Needs "Show thumbnails" on.
+
 ## 0.6.0 (unreleased): Phase 5
 
 - Compress: select items, More actions, Compress. Formats: zip, 7z, tar, tar.gz, tar.bz2, tar.xz,

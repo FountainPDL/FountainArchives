@@ -30,7 +30,7 @@ class AndroidThumbnails(context: Context) : ThumbnailSource {
     private val context = context.applicationContext
 
     override fun supports(item: FileItem): Boolean {
-        if (item.isDirectory) return false
+        if (item.isDirectory) return isAppFolder(item)
         return when (FileCategory.fromFileName(item.name)) {
             FileCategory.IMAGE -> !item.name.endsWith(".svg", ignoreCase = true)
             FileCategory.VIDEO -> true
@@ -41,6 +41,7 @@ class AndroidThumbnails(context: Context) : ThumbnailSource {
 
     override suspend fun load(item: FileItem, sizePx: Int): ImageBitmap? = withContext(Dispatchers.IO) {
         try {
+            if (item.isDirectory) return@withContext appIcon(item.name, sizePx)?.asImageBitmap()
             val bitmap = when (val ref = item.ref) {
                 is FileRef.Document -> DocumentsContract.getDocumentThumbnail(
                     context.contentResolver,
@@ -59,6 +60,26 @@ class AndroidThumbnails(context: Context) : ThumbnailSource {
         } catch (_: OutOfMemoryError) {
             null
         }
+    }
+
+    /** A folder inside Android/data or Android/obb is named after an app's package. */
+    private fun isAppFolder(item: FileItem): Boolean {
+        val path = (item.ref as? FileRef.Path)?.path ?: return false
+        val parent = File(path).parentFile ?: return false
+        return (parent.name == "data" || parent.name == "obb") && parent.parentFile?.name == "Android" && '.' in item.name
+    }
+
+    /** Null when no installed app has this package name, so the plain folder icon stays. */
+    private fun appIcon(packageName: String, sizePx: Int): Bitmap? {
+        val drawable = try {
+            context.packageManager.getApplicationIcon(packageName)
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+            return null
+        }
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, sizePx, sizePx)
+        drawable.draw(Canvas(bitmap))
+        return bitmap
     }
 
     private fun fromPath(file: File, category: FileCategory, sizePx: Int): Bitmap? = when (category) {
