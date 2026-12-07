@@ -14,6 +14,7 @@ import com.fountainpdl.archives.core.operations.ConflictDecision
 import com.fountainpdl.archives.core.operations.CreateEngine
 import com.fountainpdl.archives.core.operations.ExtractEngine
 import com.fountainpdl.archives.core.archive.ArchiveCreator
+import com.fountainpdl.archives.core.archive.ArchiveEditor
 import com.fountainpdl.archives.core.archive.CompressionSpec
 import com.fountainpdl.archives.core.archive.CompressionLevel
 import com.fountainpdl.archives.core.operations.ExtractionSpec
@@ -533,6 +534,55 @@ class AppController(
             ),
         )
         clearSelection()
+    }
+
+    /** True when the open archive can be changed in place: a zip in an ordinary folder, not one opened from inside another. */
+    fun canEditArchive(): Boolean {
+        val editor = archives as? ArchiveEditor ?: return false
+        val archive = state.value.archive ?: return false
+        val level = archive.current
+        val format = level.format ?: return false
+        return archive.levels.size == 1 && level.status == ArchiveStatus.Ready && editor.canEdit(format, level.item.ref)
+    }
+
+    private fun editArchive(busy: String, action: suspend (ArchiveEditor, ArchiveLevel) -> String?) {
+        val editor = archives as? ArchiveEditor ?: return
+        val archive = state.value.archive ?: return
+        if (!canEditArchive() || archive.busy != null) return
+        val level = archive.current
+        mutableState.update { it.copy(archive = archive.copy(busy = busy)) }
+        scope.launch {
+            val problem = try {
+                action(editor, level)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                error.message ?: "The archive could not be changed"
+            }
+            mutableState.update { s -> s.copy(archive = s.archive?.copy(busy = null)) }
+            problem?.let(::showNotice)
+            val index = state.value.archive?.levels?.lastIndex ?: return@launch
+            updateLevel(index) { it.copy(selection = emptySet()) }
+            loadLevel(index, level.password?.let { Secret(it.copy()) })
+        }
+    }
+
+    /** Removes the selected files and folders from the archive. The screen must ask first. */
+    fun archiveDeleteSelection() {
+        val paths = state.value.archive?.current?.selection?.takeIf { it.isNotEmpty() } ?: return
+        editArchive("Removing from archive…") { editor, level -> editor.delete(level.item.ref, level.password, paths) }
+    }
+
+    fun archiveRename(path: String, newName: String) {
+        editArchive("Renaming…") { editor, level -> editor.rename(level.item.ref, level.password, path, newName.trim()) }
+    }
+
+    /** Adds the copied or cut items from the clipboard into the folder showing in the archive. */
+    fun archiveAddFromClipboard() {
+        val clipboard = state.value.clipboard ?: return showNotice("Copy some files first, then add them here.")
+        editArchive("Adding to archive…") { editor, level ->
+            editor.add(level.item.ref, level.password, level.dir, clipboard.items)
+        }
     }
 
     fun confirmExtractWarning() {

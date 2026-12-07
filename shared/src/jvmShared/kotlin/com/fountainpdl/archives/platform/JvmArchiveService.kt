@@ -3,6 +3,7 @@ package com.fountainpdl.archives.platform
 import com.fountainpdl.archives.core.archive.ArchiveAbort
 import com.fountainpdl.archives.core.archive.ArchiveBuilder
 import com.fountainpdl.archives.core.archive.ArchiveCreator
+import com.fountainpdl.archives.core.archive.ArchiveEditor
 import com.fountainpdl.archives.core.archive.CompressionSpec
 import com.fountainpdl.archives.core.archive.ArchiveEntry
 import com.fountainpdl.archives.core.archive.ArchiveFormat
@@ -35,7 +36,25 @@ class JvmArchiveService(
     private val cacheDir: File,
     private val localCopy: LocalCopy? = null,
     private val blocking: CoroutineDispatcher = Dispatchers.IO,
-) : ArchiveService, ArchiveCreator {
+) : ArchiveService, ArchiveCreator, ArchiveEditor {
+    override fun canEdit(format: ArchiveFormat, ref: FileRef) = format == ArchiveFormat.ZIP && ref is FileRef.Path
+
+    private suspend fun edit(block: () -> String?): String? = withContext(blocking) {
+        try {
+            block()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            error.message ?: "The archive could not be changed"
+        }
+    }
+
+    override suspend fun delete(ref: FileRef, password: Secret?, paths: Set<String>) = edit { ZipEditor.delete(ref, password, paths) }
+
+    override suspend fun rename(ref: FileRef, password: Secret?, path: String, newName: String) = edit { ZipEditor.rename(ref, password, path, newName) }
+
+    override suspend fun add(ref: FileRef, password: Secret?, folder: String, items: List<FileItem>) = edit { ZipEditor.add(ref, password, folder, items) }
+
     override fun canCreate(format: ArchiveFormat) = format != ArchiveFormat.RAR
 
     override fun supportsPassword(format: ArchiveFormat) = format == ArchiveFormat.ZIP || format == ArchiveFormat.SEVEN_Z

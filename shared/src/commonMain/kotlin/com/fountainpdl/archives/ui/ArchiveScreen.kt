@@ -56,10 +56,12 @@ internal fun ArchiveScreen(state: AppUiState, host: ItemHost) {
     val controller = host.controller
     var searching by remember(archive.levels.size) { mutableStateOf(false) }
     var pick by remember { mutableStateOf<PickIntent?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         if (level.selection.isNotEmpty()) {
-            ArchiveSelectionHeader(level, state, host) { pick = PickIntent(selectedOnly = true) }
+            ArchiveSelectionHeader(level, state, host, onDelete = { confirmDelete = true }, onRename = { renaming = it }) { pick = PickIntent(selectedOnly = true) }
         } else {
             ScreenHeader(level.item.name, onBack = controller::archiveBack) {
                 if (level.status == ArchiveStatus.Ready) {
@@ -98,6 +100,35 @@ internal fun ArchiveScreen(state: AppUiState, host: ItemHost) {
                 pick = null
                 controller.extract(ref, intoFolder, intent.selectedOnly)
             },
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Remove from archive?") },
+            text = { Text("${level.selection.size} selected item(s) will be removed from ${level.item.name}. This changes the archive file and cannot be undone.") },
+            confirmButton = {
+                TextButton(modifier = Modifier.testTag("confirm-archive-delete"), onClick = {
+                    confirmDelete = false
+                    controller.archiveDeleteSelection()
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+    renaming?.let { path ->
+        var name by remember(path) { mutableStateOf(path.substringAfterLast('/')) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Rename inside archive") },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, modifier = Modifier.testTag("archive-rename")) },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    renaming = null
+                    controller.archiveRename(path, name)
+                }) { Text("Rename") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
         )
     }
     archive.warning?.let { warning ->
@@ -168,6 +199,16 @@ private fun ArchiveMenu(level: ArchiveLevel, state: AppUiState, host: ItemHost, 
                     controller.testArchive()
                 })
             }
+            if (controller.canEditArchive()) {
+                DropdownMenuItem(
+                    text = { Text("Add copied files here") },
+                    enabled = state.clipboard != null,
+                    onClick = {
+                        open = false
+                        controller.archiveAddFromClipboard()
+                    },
+                )
+            }
             DropdownMenuItem(text = { Text("Select all") }, onClick = {
                 open = false
                 controller.selectAllInArchive()
@@ -177,7 +218,14 @@ private fun ArchiveMenu(level: ArchiveLevel, state: AppUiState, host: ItemHost, 
 }
 
 @Composable
-private fun ArchiveSelectionHeader(level: ArchiveLevel, state: AppUiState, host: ItemHost, onPick: () -> Unit) {
+private fun ArchiveSelectionHeader(
+    level: ArchiveLevel,
+    state: AppUiState,
+    host: ItemHost,
+    onDelete: () -> Unit,
+    onRename: (String) -> Unit,
+    onPick: () -> Unit,
+) {
     val controller = host.controller
     ScreenHeader("${level.selection.size} selected", onBack = controller::clearArchiveSelection) {
         if (state.canModify) {
@@ -185,6 +233,10 @@ private fun ArchiveSelectionHeader(level: ArchiveLevel, state: AppUiState, host:
                 TextButton(onClick = { controller.extract(null, intoFolder = true, selectedOnly = true) }) { Text("Extract here") }
             }
             TextButton(onClick = onPick) { Text("Extract to…") }
+        }
+        if (controller.canEditArchive()) {
+            level.selection.singleOrNull()?.let { only -> TextButton(onClick = { onRename(only) }) { Text("Rename") } }
+            TextButton(onClick = onDelete, modifier = Modifier.testTag("archive-delete")) { Text("Remove") }
         }
     }
 }

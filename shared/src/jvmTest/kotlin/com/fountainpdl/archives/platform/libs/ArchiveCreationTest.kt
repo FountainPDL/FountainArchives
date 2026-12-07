@@ -204,3 +204,85 @@ class ArchiveCreationTest {
         assertFalse(File(out, "p.tar.gz").exists())
     }
 }
+
+/** Editing zips in place: delete, rename and add, with and without a password. */
+class ZipEditingTest {
+    private val root: File = Files.createTempDirectory("fountain-edit").toFile()
+    private val service = JvmArchiveService(File(root, "cache"))
+    private val zip = File(root, "e.zip")
+
+    init {
+        java.util.zip.ZipOutputStream(zip.outputStream()).use { z ->
+            for ((n, t) in listOf("a.txt" to "A", "dir/" to "", "dir/b.txt" to "B", "dir/sub/c.txt" to "C", "keep.txt" to "K")) {
+                z.putNextEntry(java.util.zip.ZipEntry(n))
+                if (!n.endsWith("/")) z.write(t.toByteArray())
+                z.closeEntry()
+            }
+        }
+    }
+
+    @AfterTest
+    fun cleanUp() = root.deleteRecursively().let { }
+
+    private val ref get() = FileRef.Path(zip.path)
+    private fun names(password: String? = null): Set<String> {
+        val opened = assertIs<ArchiveOpen.Opened>(runBlocking { service.open(ref, zip.name, password?.let { Secret(it) }) })
+        return opened.handle.entries.map { it.path }.toSet().also { opened.handle.close() }
+    }
+
+    @Test
+    fun canEditOnlyZipsInOrdinaryFolders() {
+        assertTrue(service.canEdit(ArchiveFormat.ZIP, ref))
+        assertFalse(service.canEdit(ArchiveFormat.SEVEN_Z, ref))
+        assertFalse(service.canEdit(ArchiveFormat.ZIP, FileRef.Document("tree", "doc")))
+    }
+
+    @Test
+    fun deleteRemovesFilesAndWholeFolders() {
+        assertEquals(null, runBlocking { service.delete(ref, null, setOf("a.txt", "dir")) })
+        assertEquals(setOf("keep.txt"), names())
+    }
+
+    @Test
+    fun renameKeepsFolderContents() {
+        assertEquals(null, runBlocking { service.rename(ref, null, "dir", "docs") })
+        assertTrue(names().containsAll(setOf("docs/b.txt", "docs/sub/c.txt")), names().toString())
+        assertEquals(null, runBlocking { service.rename(ref, null, "a.txt", "z.txt") })
+        assertTrue("z.txt" in names() && "a.txt" !in names())
+    }
+
+    @Test
+    fun renameRefusesAClashAndBadNames() {
+        assertTrue(runBlocking { service.rename(ref, null, "a.txt", "keep.txt") } != null)
+        assertTrue(runBlocking { service.rename(ref, null, "a.txt", "x/y") } != null)
+        assertTrue("a.txt" in names())
+    }
+
+    @Test
+    fun addCopiesFilesAndFoldersIntoAFolder() {
+        val extra = File(root, "extra").also { it.mkdirs() }
+        File(extra, "n.txt").writeText("new")
+        File(root, "loose.txt").writeText("loose")
+        val items = listOf(
+            FileItem("extra", FileRef.Path(extra.path), true, null, null, false),
+            FileItem("loose.txt", FileRef.Path(File(root, "loose.txt").path), false, 5, null, false),
+        )
+        assertEquals(null, runBlocking { service.add(ref, null, "dir", items) })
+        assertTrue(names().containsAll(setOf("dir/extra/n.txt", "dir/loose.txt")), names().toString())
+        val clash = runBlocking { service.add(ref, null, "dir", items.drop(1)) }
+        assertTrue(clash != null && clash.contains("already"))
+    }
+
+    @Test
+    fun encryptedZipStaysEncryptedWhenFilesAreAdded() {
+        val locked = File(root, "locked.zip")
+        ZipFile(locked, "pw".toCharArray()).addFile(File(root, "e.zip").also { }, ZipParameters().apply {
+            isEncryptFiles = true; encryptionMethod = EncryptionMethod.AES; aesKeyStrength = AesKeyStrength.KEY_STRENGTH_256
+        })
+        File(root, "n.txt").writeText("secret add")
+        val lockedRef = FileRef.Path(locked.path)
+        assertEquals(null, runBlocking { service.add(lockedRef, Secret("pw"), "", listOf(FileItem("n.txt", FileRef.Path(File(root, "n.txt").path), false, 10, null, false))) })
+        val header = ZipFile(locked, "pw".toCharArray()).getFileHeader("n.txt")
+        assertTrue(header != null && header.isEncrypted)
+    }
+}
