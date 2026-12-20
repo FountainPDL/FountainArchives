@@ -173,6 +173,12 @@ private fun ViewerBar(state: ViewerState, host: ItemHost, dark: Boolean) {
                         controller.viewerAsHex()
                     })
                 }
+                if (controller.canChecksum() && state !is ViewerState.Loading) {
+                    DropdownMenuItem(text = { Text("Checksums…") }, onClick = {
+                        menu = false
+                        controller.showChecksums(state.item)
+                    })
+                }
                 DropdownMenuItem(text = { Text("Open with another app") }, onClick = {
                     menu = false
                     host.actions.openFile(state.item)?.let(controller::showNotice)

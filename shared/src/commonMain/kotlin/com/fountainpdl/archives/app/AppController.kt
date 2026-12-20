@@ -14,6 +14,15 @@ import com.fountainpdl.archives.core.operations.ConflictDecision
 import com.fountainpdl.archives.core.operations.CreateEngine
 import com.fountainpdl.archives.core.operations.ExtractEngine
 import com.fountainpdl.archives.core.archive.ArchiveCreator
+import kotlin.time.TimeSource
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
+import com.fountainpdl.archives.core.operations.RenameRules
+import com.fountainpdl.archives.core.operations.RenamePlan
+import com.fountainpdl.archives.core.operations.BatchRename
+import com.fountainpdl.archives.core.operations.HashAlgorithm
+import com.fountainpdl.archives.core.operations.Checksums
 import com.fountainpdl.archives.core.viewer.ViewerRouting
 import com.fountainpdl.archives.core.viewer.ViewerKind
 import com.fountainpdl.archives.core.viewer.TextCodec
@@ -738,6 +747,102 @@ class AppController(
     fun dismissJob(jobId: Long) = queue?.dismiss(jobId) ?: Unit
 
     fun dismissFinishedJobs() = queue?.dismissFinished() ?: Unit
+
+    // Checksums and batch rename
+
+    private var checksumJob: Job? = null
+
+    fun canChecksum(): Boolean = backend != null && archives is Checksums
+
+    fun showChecksums(item: FileItem) {
+        val files = backend ?: return
+        val engine = archives as? Checksums ?: return showNotice("Checksums are not available here.")
+        if (item.isDirectory) return showNotice("Checksums are for files, not folders.")
+        checksumJob?.cancel()
+        mutableState.update { it.copy(checksum = ChecksumState(item)) }
+        checksumJob = scope.launch {
+            val outcome = try {
+                withContext(ioDispatcher) {
+                    val active = currentCoroutineContext()
+                    var last = TimeSource.Monotonic.markNow()
+                    val reader = files.openReader(item)
+                    try {
+                        engine.compute(reader, HashAlgorithm.entries, { !active.isActive }) { done ->
+                            if (last.elapsedNow() >= 200.milliseconds) {
+                                last = TimeSource.Monotonic.markNow()
+                                mutableState.update { s -> s.checksum?.let { c -> s.copy(checksum = c.copy(bytesDone = done)) } ?: s }
+                            }
+                        }
+                    } finally {
+                        reader.close()
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                mutableState.update { s -> s.checksum?.let { c -> s.copy(checksum = c.copy(error = error.message ?: "The file could not be read")) } ?: s }
+                return@launch
+            }
+            if (outcome != null) mutableState.update { s -> s.checksum?.let { c -> s.copy(checksum = c.copy(results = outcome, bytesDone = item.sizeBytes ?: c.bytesDone)) } ?: s }
+        }
+    }
+
+    fun closeChecksums() {
+        checksumJob?.cancel()
+        mutableState.update { it.copy(checksum = null) }
+    }
+
+    private fun siblingNames(): Set<String> =
+        ((state.value.folder?.listing as? Listing.Done)?.result as? ListResult.Success)?.items.orEmpty().map { it.name }.toSet()
+
+    /** What a batch rename would do, for showing before anything changes. */
+    fun planBatchRename(items: List<FileItem>, rules: RenameRules): List<RenamePlan> =
+        BatchRename.plan(items, rules, siblingNames())
+
+    fun applyBatchRename(plans: List<RenamePlan>) {
+        val files = backend ?: return showNotice("Renaming is not available here.")
+        if (plans.any { it.changes && !it.ok }) return showNotice("Fix the names marked in red first.")
+        val order = BatchRename.order(plans)
+        if (order.viaTemporary.isEmpty() && order.direct.isEmpty()) return
+        scope.launch {
+            var done = 0
+            val failures = mutableListOf<String>()
+            val parked = mutableMapOf<FileItem, FileItem>()
+            suspend fun rename(item: FileItem, name: String, origin: FileItem): Boolean = try {
+                val ref = files.rename(item, name)
+                parked[origin] = item.copy(name = name, ref = ref)
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                failures.add("${origin.name}: ${error.message ?: "could not be renamed"}")
+                false
+            }
+            // Step 1: items that take another's name move aside. Step 2: the rest. Step 3: the parked ones land.
+            val moved = mutableListOf<RenamePlan>()
+            for ((index, plan) in order.viaTemporary.withIndex()) {
+                if (rename(plan.item, ".fountain-rename-$index-${plan.item.name}".take(200), plan.item)) moved.add(plan)
+            }
+            for (plan in order.direct) if (rename(plan.item, plan.newName, plan.item)) done++
+            for (plan in moved) {
+                val parkedItem = parked[plan.item] ?: continue
+                try {
+                    files.rename(parkedItem, plan.newName)
+                    done++
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    failures.add("${plan.item.name}: ${error.message ?: "could not be renamed"} (it is kept as \"${parkedItem.name}\")")
+                }
+            }
+            clearSelection()
+            refreshAfterChange()
+            showNotice(
+                if (failures.isEmpty()) "Renamed $done item${if (done == 1) "" else "s"}."
+                else "Renamed $done. ${failures.size} failed: ${failures.take(3).joinToString("; ")}",
+            )
+        }
+    }
 
     // Built-in viewer
 

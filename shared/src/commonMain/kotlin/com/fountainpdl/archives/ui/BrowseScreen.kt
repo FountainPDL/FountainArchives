@@ -219,6 +219,18 @@ private fun SelectionHeader(state: AppUiState, host: ItemHost) {
                         controller.hitFor(only)?.let(host::showDetails)
                     })
                 }
+                if (state.canModify && state.selection.size > 1) {
+                    DropdownMenuItem(text = { Text("Batch rename…") }, modifier = Modifier.testTag("batch-rename"), onClick = {
+                        more = false
+                        host.dialog = EditDialog.BatchRename(controller.selectedItems())
+                    })
+                }
+                if (only != null && !only.isDirectory && controller.canChecksum()) {
+                    DropdownMenuItem(text = { Text("Checksums…") }, modifier = Modifier.testTag("checksums"), onClick = {
+                        more = false
+                        controller.showChecksums(only)
+                    })
+                }
                 if (state.canCreateArchives) {
                     DropdownMenuItem(text = { Text("Compress…") }, modifier = Modifier.testTag("compress"), onClick = {
                         more = false

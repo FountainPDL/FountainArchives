@@ -5,6 +5,14 @@ import com.fountainpdl.archives.core.storage.FileRef
 import com.fountainpdl.archives.core.viewer.Language
 import com.fountainpdl.archives.core.viewer.LineEnding
 
+/** Fingerprints of one file: running while [results] is null. */
+data class ChecksumState(
+    val item: FileItem,
+    val bytesDone: Long = 0,
+    val results: Map<com.fountainpdl.archives.core.operations.HashAlgorithm, String>? = null,
+    val error: String? = null,
+)
+
 /** The built-in viewer that is open on top of everything else. */
 sealed interface ViewerState {
     val item: FileItem

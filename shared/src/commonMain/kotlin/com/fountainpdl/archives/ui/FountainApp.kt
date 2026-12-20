@@ -130,6 +130,7 @@ fun FountainApp(
             }
             ItemDialogs(state, host)
             state.viewer?.let { ViewerScreen(it, host) }
+            state.checksum?.let { ChecksumDialog(it, host.controller) }
         }
     }
 }
