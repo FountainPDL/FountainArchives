@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2
+
+- App icons now also appear in Android/media, and no longer depend on the "Show thumbnails" setting.
+- Permanent signing key support is ready: `scripts/set_signing_secrets.sh` stores a key in GitHub Secrets so
+  every future build installs over the last one ("package conflicts with an existing package" goes away).
+
 ## 0.6.1
 
 - Folders named after an installed app (for example in Android/data and Android/obb) show that app's icon. Needs "Show thumbnails" on.

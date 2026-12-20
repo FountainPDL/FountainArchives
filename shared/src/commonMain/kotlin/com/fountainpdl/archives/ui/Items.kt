@@ -109,7 +109,8 @@ private val THUMBNAIL_BUCKET_PX = 192
 @Composable
 internal fun FileIcon(item: FileItem, size: Dp, host: ItemHost, showThumbnails: Boolean) {
     val cache = host.thumbnailCache
-    val image = if (showThumbnails && cache != null && cache.supports(item)) {
+    // App icons on app-named folders do not depend on the thumbnails setting.
+    val image = if ((showThumbnails || item.isDirectory) && cache != null && cache.supports(item)) {
         val pixels = with(LocalDensity.current) { size.roundToPx() }
         // Two sizes only, so that views can share cached previews.
         val bucket = if (pixels <= THUMBNAIL_BUCKET_PX) THUMBNAIL_BUCKET_PX else THUMBNAIL_BUCKET_PX * 2

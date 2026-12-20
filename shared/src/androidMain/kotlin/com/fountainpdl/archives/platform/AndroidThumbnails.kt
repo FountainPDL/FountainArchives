@@ -62,11 +62,11 @@ class AndroidThumbnails(context: Context) : ThumbnailSource {
         }
     }
 
-    /** A folder inside Android/data or Android/obb is named after an app's package. */
+    /** A folder inside Android/data, Android/obb or Android/media is named after an app's package. */
     private fun isAppFolder(item: FileItem): Boolean {
         val path = (item.ref as? FileRef.Path)?.path ?: return false
         val parent = File(path).parentFile ?: return false
-        return (parent.name == "data" || parent.name == "obb") && parent.parentFile?.name == "Android" && '.' in item.name
+        return (parent.name == "data" || parent.name == "obb" || parent.name == "media") && parent.parentFile?.name == "Android" && '.' in item.name
     }
 
     /** Null when no installed app has this package name, so the plain folder icon stays. */
