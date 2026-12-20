@@ -217,4 +217,40 @@ class AppUiTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun opensEditsAndSavesACodeFile() = runComposeUiTest {
+        val root = Files.createTempDirectory("fountain-ui-edit").toFile()
+        try {
+            val file = File(root, "hello.kt")
+            file.writeText("fun main() {}\n")
+            val controller = AppController(
+                DesktopStorageGateway(root), store, library, CoroutineScope(Dispatchers.Default),
+                computeDispatcher = Dispatchers.Unconfined, searchDelayMillis = 0,
+                backend = PathFileBackend(), archives = JvmArchiveService(File(root, ".cache")), ioDispatcher = Dispatchers.IO,
+            )
+            setContent {
+                FountainApp(controller, actions, PlatformInfo(PlatformKind.DESKTOP, "test"), "test")
+            }
+            waitUntil(timeoutMillis = 10_000) { controller.state.value.storage.locations.isNotEmpty() }
+            controller.openLocation(controller.state.value.storage.locations.first { it.id == "home" })
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("hello.kt").assertExists() }.isSuccess }
+            onNodeWithText("hello.kt").performClick()
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag("editor").assertExists() }.isSuccess }
+            // The language was recognised without being told.
+            onNodeWithText("Kotlin").assertExists()
+
+            onNodeWithTag("editor").performTextInput("// edited\n")
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("Not saved").assertExists() }.isSuccess }
+            onNodeWithTag("viewer-save").performClick()
+            waitUntil(timeoutMillis = 10_000) { file.readText().contains("// edited") }
+            assertTrue(file.readText().contains("fun main() {}"))
+            assertEquals(listOf("hello.kt"), root.list()!!.filter { !it.startsWith(".") })
+
+            onNodeWithTag("viewer-back").performClick()
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag("viewer").assertDoesNotExist() }.isSuccess }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

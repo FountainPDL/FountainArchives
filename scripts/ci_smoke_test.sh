@@ -109,6 +109,17 @@ adb shell input keyevent KEYCODE_BACK
 sleep 2
 crashed
 dump files
+
+# Built-in viewer: a text file opens inside the app, with its content visible.
+tap_label open-txt "notes-sample.txt"
+sleep 2
+dump txt
+has_text txt "hello" || { echo "Text viewer did not show the file"; adb exec-out screencap -p > "$OUT/viewer.png"; exit 1; }
+has_text txt "Plain text" || { echo "Language label missing"; exit 1; }
+echo "Text file opened in the built-in viewer"
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+crashed
 xy="$(find_node "$OUT/files.xml" "notes-sample.txt")" || { echo "Sample file not listed"; adb exec-out screencap -p > "$OUT/files.png"; exit 1; }
 set -- $xy
 adb shell input swipe "$1" "$2" "$1" "$2" 900   # long press selects
