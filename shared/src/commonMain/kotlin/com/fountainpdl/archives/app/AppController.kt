@@ -17,6 +17,7 @@ import com.fountainpdl.archives.core.archive.ArchiveCreator
 import com.fountainpdl.archives.core.viewer.ViewerRouting
 import com.fountainpdl.archives.core.viewer.ViewerKind
 import com.fountainpdl.archives.core.viewer.TextCodec
+import com.fountainpdl.archives.core.viewer.Language
 import com.fountainpdl.archives.core.viewer.LanguageDetector
 import com.fountainpdl.archives.core.archive.ArchiveEditor
 import com.fountainpdl.archives.core.archive.CompressionSpec
