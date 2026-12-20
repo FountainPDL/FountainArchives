@@ -4,6 +4,7 @@ import com.fountainpdl.archives.core.archive.ArchiveAbort
 import com.fountainpdl.archives.core.archive.ArchiveBuilder
 import com.fountainpdl.archives.core.archive.ArchiveCreator
 import com.fountainpdl.archives.core.archive.ArchiveEditor
+import com.fountainpdl.archives.core.operations.Checksums
 import com.fountainpdl.archives.core.archive.CompressionSpec
 import com.fountainpdl.archives.core.archive.ArchiveEntry
 import com.fountainpdl.archives.core.archive.ArchiveFormat
@@ -37,7 +38,7 @@ class JvmArchiveService(
     private val cacheDir: File,
     private val localCopy: LocalCopy? = null,
     private val blocking: CoroutineDispatcher = Dispatchers.IO,
-) : ArchiveService, ArchiveCreator, ArchiveEditor {
+) : ArchiveService, ArchiveCreator, ArchiveEditor, Checksums by JvmChecksums {
     override fun canEdit(format: ArchiveFormat, ref: FileRef) = format == ArchiveFormat.ZIP && ref is FileRef.Path
 
     private suspend fun edit(block: () -> String?): String? = withContext(blocking) {
