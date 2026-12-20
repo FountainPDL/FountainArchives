@@ -85,6 +85,11 @@ internal class ItemHost(
             controller.openArchive(hit.item, hit.parentTrail.lastOrNull()?.ref)
             return
         }
+        val parent = hit.parentTrail.lastOrNull()?.ref
+        if (controller.openInViewer(hit.item, parent, controller.currentFolderItems(), canShowImages = actions.thumbnails != null)) {
+            controller.recordOpened(hit)
+            return
+        }
         val problem = actions.openFile(hit.item)
         if (problem == null) controller.recordOpened(hit) else message = problem
     }

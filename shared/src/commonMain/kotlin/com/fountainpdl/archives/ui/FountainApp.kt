@@ -129,6 +129,7 @@ fun FountainApp(
                 }
             }
             ItemDialogs(state, host)
+            state.viewer?.let { ViewerScreen(it, host) }
         }
     }
 }

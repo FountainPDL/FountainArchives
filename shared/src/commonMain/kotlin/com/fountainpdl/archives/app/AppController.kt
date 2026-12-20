@@ -14,6 +14,10 @@ import com.fountainpdl.archives.core.operations.ConflictDecision
 import com.fountainpdl.archives.core.operations.CreateEngine
 import com.fountainpdl.archives.core.operations.ExtractEngine
 import com.fountainpdl.archives.core.archive.ArchiveCreator
+import com.fountainpdl.archives.core.viewer.ViewerRouting
+import com.fountainpdl.archives.core.viewer.ViewerKind
+import com.fountainpdl.archives.core.viewer.TextCodec
+import com.fountainpdl.archives.core.viewer.LanguageDetector
 import com.fountainpdl.archives.core.archive.ArchiveEditor
 import com.fountainpdl.archives.core.archive.CompressionSpec
 import com.fountainpdl.archives.core.archive.CompressionLevel
@@ -146,6 +150,10 @@ class AppController(
         val current = state.value
         val folder = current.folder
         return when {
+            current.viewer != null -> {
+                requestCloseViewer()
+                true
+            }
             current.archive != null -> {
                 archiveBack()
                 true
@@ -729,6 +737,200 @@ class AppController(
     fun dismissJob(jobId: Long) = queue?.dismiss(jobId) ?: Unit
 
     fun dismissFinishedJobs() = queue?.dismissFinished() ?: Unit
+
+    // Built-in viewer
+
+    private var viewerJob: Job? = null
+
+    /** Items of the open folder, so a picture can be swiped past to its neighbours. */
+    fun currentFolderItems(): List<FileItem> =
+        (state.value.folder?.listing as? Listing.Done)?.visible.orEmpty()
+
+    /**
+     * Opens [item] in the built-in viewer. Returns false when this kind of file has no built-in
+     * viewer yet (or the platform cannot read it), so the caller can hand it to another app.
+     */
+    fun openInViewer(item: FileItem, parent: FileRef?, siblings: List<FileItem>, canShowImages: Boolean, forceHex: Boolean = false): Boolean {
+        val kind = if (forceHex) ViewerKind.TEXT_OR_HEX else ViewerRouting.kindFor(item.name, canShowImages)
+        when (kind) {
+            ViewerKind.EXTERNAL -> return false
+            ViewerKind.IMAGE -> {
+                val images = siblings.filter { s ->
+                    !s.isDirectory && ViewerRouting.kindFor(s.name, true) == ViewerKind.IMAGE
+                }.ifEmpty { listOf(item) }
+                val index = images.indexOfFirst { it.ref == item.ref }.coerceAtLeast(0)
+                mutableState.update { it.copy(viewer = ViewerState.Images(images[index], images, index)) }
+                return true
+            }
+            ViewerKind.TEXT_OR_HEX -> {
+                val files = backend ?: return false
+                viewerJob?.cancel()
+                mutableState.update { it.copy(viewer = ViewerState.Loading(item)) }
+                viewerJob = scope.launch {
+                    val shown = try {
+                        withContext(ioDispatcher) { loadForViewer(files, item, parent, forceHex) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: FileOpException) {
+                        ViewerState.Failed(item, error.message ?: "The file could not be read")
+                    } catch (error: Exception) {
+                        ViewerState.Failed(item, error.message ?: "The file could not be read")
+                    }
+                    // Only show it if the user has not closed or replaced the viewer meanwhile.
+                    mutableState.update { s -> if (s.viewer is ViewerState.Loading) s.copy(viewer = shown) else s }
+                }
+                return true
+            }
+        }
+    }
+
+    private fun loadForViewer(files: FileBackend, item: FileItem, parent: FileRef?, forceHex: Boolean): ViewerState {
+        val limit = ViewerRouting.READ_LIMIT_BYTES
+        var data = ByteArray(minOf(limit, maxOf(8192, (item.sizeBytes ?: 0L).coerceAtMost(limit.toLong()).toInt() + 1)))
+        var length = 0
+        var truncated = false
+        val reader = files.openReader(item)
+        try {
+            while (true) {
+                if (length == data.size) {
+                    if (data.size >= limit) {
+                        // Is there more? One byte tells.
+                        truncated = reader.read(ByteArray(1), 0, 1) > 0
+                        break
+                    }
+                    data = data.copyOf(minOf(limit, data.size * 2))
+                }
+                val read = reader.read(data, length, data.size - length)
+                if (read < 0) break
+                length += read
+            }
+        } finally {
+            reader.close()
+        }
+        val looksText = !forceHex && TextCodec.looksLikeText(data, minOf(length, 8192))
+        if (looksText) {
+            // A cut-off file may end inside a character; drop up to three bytes to find a clean end.
+            var end = length
+            var decoded = TextCodec.decode(data, end)
+            var cut = 0
+            while (decoded == null && truncated && cut < 3 && end > 0) {
+                end--
+                cut++
+                decoded = TextCodec.decode(data, end)
+            }
+            if (decoded != null) {
+                val language = LanguageDetector.detect(item.name, decoded.text)
+                val reason = when {
+                    truncated -> "This file is larger than ${ViewerRouting.READ_LIMIT_BYTES / (1024 * 1024)} MB, so only the start is shown and it cannot be edited."
+                    length > ViewerRouting.EDIT_LIMIT_BYTES -> "This file is larger than ${ViewerRouting.EDIT_LIMIT_BYTES / 1024} KB, so it can be read but not edited here."
+                    parent == null -> "The folder this file is in is not known, so it cannot be saved here."
+                    else -> null
+                }
+                return ViewerState.Text(item, parent, language, decoded.text, decoded.text, decoded.hasBom, decoded.lineEnding, reason)
+            }
+        }
+        val shown = minOf(length, ViewerRouting.HEX_LIMIT_BYTES)
+        val why = if (looksText) "It could not be read as text, so the bytes are shown." else null
+        return ViewerState.Hex(item, data.copyOf(shown), truncated || length > shown, why)
+    }
+
+    fun viewerEdit(text: String) = updateText { if (it.canEdit && !it.saving) it.copy(text = text, error = null) else it }
+
+    fun viewerLanguage(language: Language) = updateText { it.copy(language = language) }
+
+    private fun updateText(change: (ViewerState.Text) -> ViewerState.Text) {
+        mutableState.update { s ->
+            val v = s.viewer
+            if (v is ViewerState.Text) s.copy(viewer = change(v)) else s
+        }
+    }
+
+    fun viewerImage(index: Int) {
+        mutableState.update { s ->
+            val v = s.viewer
+            if (v is ViewerState.Images && index in v.items.indices) s.copy(viewer = v.copy(item = v.items[index], index = index)) else s
+        }
+    }
+
+    /** Shows the same file as bytes. */
+    fun viewerAsHex() {
+        val v = state.value.viewer ?: return
+        val parent = (v as? ViewerState.Text)?.parent
+        openInViewer(v.item, parent, emptyList(), canShowImages = false, forceHex = true)
+    }
+
+    /** Back or close: asks first when there are unsaved changes. */
+    fun requestCloseViewer() {
+        val v = state.value.viewer
+        if (v is ViewerState.Text && v.dirty) updateText { it.copy(askDiscard = true) } else closeViewer()
+    }
+
+    fun dismissDiscardPrompt() = updateText { it.copy(askDiscard = false) }
+
+    fun closeViewer() {
+        viewerJob?.cancel()
+        mutableState.update { it.copy(viewer = null) }
+    }
+
+    /**
+     * Writes the text back. The new content goes to a temporary file first and replaces the old
+     * file only when it is complete, so a failure cannot leave a half-written file.
+     */
+    fun viewerSave(thenClose: Boolean = false) {
+        val files = backend ?: return
+        val v = state.value.viewer as? ViewerState.Text ?: return
+        val parent = v.parent ?: return
+        if (!v.canEdit || v.saving) return
+        val text = v.text
+        updateText { it.copy(saving = true, error = null, askDiscard = false) }
+        scope.launch {
+            val problem = try {
+                withContext(ioDispatcher) { replaceContent(files, v.item, parent, TextCodec.encode(text, v.hasBom, v.lineEnding)) }
+                null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                error.message ?: "The file could not be saved"
+            }
+            if (problem == null) {
+                mutableState.update { s ->
+                    val now = s.viewer
+                    when {
+                        thenClose && now is ViewerState.Text && now.item.ref == v.item.ref -> s.copy(viewer = null)
+                        now is ViewerState.Text -> s.copy(viewer = now.copy(saved = text, saving = false))
+                        else -> s
+                    }
+                }
+                refreshAfterChange()
+            } else {
+                updateText { it.copy(saving = false, error = problem) }
+            }
+        }
+    }
+
+    private suspend fun replaceContent(files: FileBackend, item: FileItem, parent: FileRef, bytes: ByteArray) {
+        val temporary = ".${item.name}.fountain-part"
+        val writer = files.openWriter(parent, temporary, null)
+        val created: FileRef
+        try {
+            var offset = 0
+            while (offset < bytes.size) {
+                val count = minOf(64 * 1024, bytes.size - offset)
+                writer.write(bytes, offset, count)
+                offset += count
+            }
+            created = writer.commit()
+        } catch (error: Throwable) {
+            runCatching { writer.abort() }
+            throw error
+        }
+        try {
+            files.deleteEntry(item)
+            files.rename(FileItem(temporary, created, false, bytes.size.toLong(), null, true), item.name)
+        } catch (error: Exception) {
+            throw IllegalStateException("The new version could not replace the old one. It was kept as \"$temporary\" in the same folder.")
+        }
+    }
 
     fun showNotice(message: String) {
         mutableState.update { it.copy(notice = message) }

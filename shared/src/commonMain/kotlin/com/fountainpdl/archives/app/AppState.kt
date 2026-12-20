@@ -130,8 +130,10 @@ data class AppUiState(
     val archive: ArchiveUiState? = null,
     val canOpenArchives: Boolean = false,
     val canCreateArchives: Boolean = false,
+    /** The text, hex or image viewer, when one is open. */
+    val viewer: ViewerState? = null,
 ) {
-    val canGoBack: Boolean get() = destination != Destination.HOME || page != null || selection.isNotEmpty() || archive != null
+    val canGoBack: Boolean get() = destination != Destination.HOME || page != null || selection.isNotEmpty() || archive != null || viewer != null
 }
 
 /** A folder offered when choosing where to extract. */
