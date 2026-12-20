@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 (Phase 6)
+
+- Files now open inside the app: text and code (editable, saved safely), anything binary as hex, and pictures
+  with pinch zoom, double-tap and swipe between pictures in the folder.
+- The programming language is detected from the file name, a `#!` line, or the content (60+ languages) and
+  used for colouring. It can be changed from the viewer.
+- Files over 512 KB open read-only, and over 4 MB only the start is shown, so the app never freezes.
+- Checksums: MD5, SHA-1, SHA-256, SHA-512 and CRC-32 for any file, with a box to paste and compare.
+- Batch rename: template with a counter, find and replace, prefix and suffix, letter case, live preview,
+  clash detection, and safe swaps.
+- Every build of the main branch is published as a GitHub release with the APK attached.
+- Still opening in another app until Phase 6b: video, audio, PDF, Office documents, epub, APK.
+
 ## 0.6.2
 
 - App icons now also appear in Android/media, and no longer depend on the "Show thumbnails" setting.

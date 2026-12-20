@@ -8,7 +8,8 @@
 | 3 | File operations and operation queue (opening files already done) | Done; CI passing, device testing needed |
 | 4 | Archive browsing and extraction | Done; CI and emulator archive test passing, device testing needed |
 | 5 | Archive creation and management | Done (zip editing only; split volumes, 7z/tar editing and conversion still to do); CI passing, device testing needed |
-| 6 | Built-in viewers for all file types (no external apps needed), checksums, batch rename | Not started |
+| 6 | Built-in text and code editor (language detection, highlighting), hex viewer, image viewer, checksums, batch rename | Done; CI and emulator tests passing, device testing needed |
+| 6b | Built-in viewers still to build: audio and video player, PDF, editable Office documents (docx, xlsx, pptx, odt), epub, fonts, SVG, animated GIF, EXIF, find and replace in text | Not started |
 | 7 | Storage analysis and trash | Not started |
 | 8 | APK and app management | Not started |
 | 9 | Optional network storage | Not started |

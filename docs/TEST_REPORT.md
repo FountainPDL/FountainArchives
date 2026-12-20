@@ -96,3 +96,21 @@ Run on branch `phase-5` (tests, lint, APK, installers, emulator):
 - Very large archives (the archive is built in app cache first, so free space of about the archive size is needed).
 - 7z editing, tar editing, converting between formats, split volumes: not built yet.
 - Memory use of 7z and xz at maximum on low-memory phones (levels are capped, not measured).
+
+## Phase 6 (0.7.0), 2026-12-20
+Checked on branch `phase-6` (tests, lint, APK, Windows, Linux and macOS builds, emulator):
+- Language detection by name, extension, shebang and content; highlighter spans for comments, strings,
+  keywords, numbers, JSON keys, markup tags and Markdown; unfinished strings and comments; a 60,000-line file.
+- Text handling: UTF-8 detection, BOM, CRLF/LF/CR round trips, invalid UTF-8 and zero bytes sent to hex.
+- Hex row formatting; routing of file types (unsupported ones go to another app).
+- Checksums against known values (abc, empty file), same answer for any read size, progress and cancel.
+- Batch rename: templates, counters, padding, find and replace, case, prefix and suffix, clashes (including
+  letter case), swaps and shifts ordered through temporary names.
+- Desktop screen test: open a .kt file, language shown, type, Save, file changed on disk, no leftover files.
+- Emulator: a text file opened from Download shows its content and language inside the app.
+
+### Not verified
+- Editing, saving and image zoom on a real phone; saving inside Android picker (SAF) folders.
+- Touch behaviour of the editor with the on-screen keyboard; swipe between pictures; very large pictures.
+- Batch rename and checksums on a real phone and on very large files.
+- Not built: UTF-16 and other text encodings (shown as hex), find in text, video, audio, PDF, Office, epub.

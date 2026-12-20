@@ -5,7 +5,12 @@
 A file manager and archive utility by FountainPDL, built with Kotlin Multiplatform
 and Compose Multiplatform.
 
-## Status: Phase 5 (0.6.0)
+## Status: Phase 6 (0.7.0)
+
+New: built-in text and code editor with automatic language detection, hex viewer, picture viewer, checksums and
+batch rename. Video, audio, PDF and Office files still open in another app until Phase 6b.
+
+## Phase 5 (0.6.0)
 
 Works now:
 
