@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 (Phase 6b, part 1)
+
+- PDF files open inside the app, page by page (Android's own renderer).
+- Audio and video play inside the app with the usual seek bar and play/pause controls. Formats the phone
+  cannot decode show a message, and "Open with another app" stays in the menu.
+- Find and replace in the editor: next/previous, match case, replace one or all, match count.
+
 ## 0.7.0 (Phase 6)
 
 - Files now open inside the app: text and code (editable, saved safely), anything binary as hex, and pictures
