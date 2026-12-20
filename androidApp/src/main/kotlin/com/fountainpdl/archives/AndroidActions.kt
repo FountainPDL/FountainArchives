@@ -44,6 +44,8 @@ class AndroidActions(
 
     override val thumbnails = AndroidThumbnails(activity)
 
+    override val embedded = com.fountainpdl.archives.platform.AndroidEmbeddedViewers(activity)
+
     override fun openFile(item: FileItem): String? {
         if (FileCategory.fromFileName(item.name) == FileCategory.APP_PACKAGE) {
             return "Installing app packages is not supported yet."

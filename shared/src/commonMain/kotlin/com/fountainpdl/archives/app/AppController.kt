@@ -856,10 +856,14 @@ class AppController(
      * Opens [item] in the built-in viewer. Returns false when this kind of file has no built-in
      * viewer yet (or the platform cannot read it), so the caller can hand it to another app.
      */
-    fun openInViewer(item: FileItem, parent: FileRef?, siblings: List<FileItem>, canShowImages: Boolean, forceHex: Boolean = false): Boolean {
-        val kind = if (forceHex) ViewerKind.TEXT_OR_HEX else ViewerRouting.kindFor(item.name, canShowImages)
+    fun openInViewer(item: FileItem, parent: FileRef?, siblings: List<FileItem>, canShowImages: Boolean, forceHex: Boolean = false, canEmbed: Boolean = false): Boolean {
+        val kind = if (forceHex) ViewerKind.TEXT_OR_HEX else ViewerRouting.kindFor(item.name, canShowImages, canEmbed)
         when (kind) {
             ViewerKind.EXTERNAL -> return false
+            ViewerKind.EMBEDDED -> {
+                mutableState.update { it.copy(viewer = ViewerState.Embedded(item)) }
+                return true
+            }
             ViewerKind.IMAGE -> {
                 val images = siblings.filter { s ->
                     !s.isDirectory && ViewerRouting.kindFor(s.name, true) == ViewerKind.IMAGE

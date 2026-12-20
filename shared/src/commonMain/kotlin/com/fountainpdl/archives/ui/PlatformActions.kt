@@ -11,6 +11,9 @@ interface PlatformActions {
     /** Null when the platform cannot draw previews. */
     val thumbnails: ThumbnailSource?
 
+    /** PDF pages and audio/video, drawn by the platform. Null when the platform has none. */
+    val embedded: EmbeddedViewers? get() = null
+
     fun addFolder()
 
     /** Withdraws the app's access to an added folder. No files are changed. */
@@ -28,4 +31,13 @@ interface PlatformActions {
     fun share(items: List<FileItem>): String?
 
     fun formatDateTime(millis: Long): String
+}
+
+/** Viewers that only the platform can provide. */
+interface EmbeddedViewers {
+    fun supports(item: FileItem): Boolean
+
+    /** Fills the space it is given with the file's content, and stops playing when it leaves the screen. */
+    @androidx.compose.runtime.Composable
+    fun Content(item: FileItem, modifier: androidx.compose.ui.Modifier)
 }

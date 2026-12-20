@@ -52,4 +52,7 @@ sealed interface ViewerState {
 
     /** Pictures in the same folder, so the user can swipe between them. */
     data class Images(override val item: FileItem, val items: List<FileItem>, val index: Int) : ViewerState
+
+    /** A PDF, song or video shown by the platform's own components. */
+    data class Embedded(override val item: FileItem) : ViewerState
 }

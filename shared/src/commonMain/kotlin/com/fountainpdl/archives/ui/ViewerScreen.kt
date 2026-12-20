@@ -2,6 +2,9 @@ package com.fountainpdl.archives.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.material3.OutlinedTextField
+import com.fountainpdl.archives.core.viewer.TextSearch
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -88,7 +91,7 @@ private const val SINGLE_FIELD_LIMIT = 200_000
 @Composable
 internal fun ViewerScreen(state: ViewerState, host: ItemHost) {
     val controller = host.controller
-    val dark = state is ViewerState.Images
+    val dark = state is ViewerState.Images || state is ViewerState.Embedded
     Surface(
         modifier = Modifier.fillMaxSize().testTag("viewer"),
         color = if (dark) Color.Black else MaterialTheme.colorScheme.background,
@@ -102,6 +105,8 @@ internal fun ViewerScreen(state: ViewerState, host: ItemHost) {
                     is ViewerState.Text -> TextBody(state, host)
                     is ViewerState.Hex -> HexBody(state)
                     is ViewerState.Images -> ImageBody(state, host)
+                    is ViewerState.Embedded -> host.actions.embedded?.Content(state.item, Modifier.fillMaxSize())
+                        ?: Failure("This file cannot be shown inside the app on this device.", state, host)
                 }
             }
         }
@@ -270,7 +275,76 @@ private fun SingleFieldText(state: ViewerState.Text, host: ItemHost) {
     val spans = remember(state.text, state.language) { Highlighter.spans(state.text, state.language) }
     val transformation = remember(spans, scheme) { HighlightTransformation(spans, scheme) }
     var field by remember(state.item.ref) { mutableStateOf(TextFieldValue(state.text)) }
+    var finding by remember(state.item.ref) { mutableStateOf(false) }
+    var query by remember(state.item.ref) { mutableStateOf("") }
+    var replacement by remember(state.item.ref) { mutableStateOf("") }
+    var matchCase by remember(state.item.ref) { mutableStateOf(false) }
+    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    val scroll = rememberScrollState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val matches = remember(state.text, query, matchCase) { TextSearch.findAll(state.text, query, matchCase).size }
+
+    fun select(at: Int) {
+        field = field.copy(selection = androidx.compose.ui.text.TextRange(at, at + query.length))
+        val result = layout ?: return
+        val line = result.getLineForOffset(at.coerceIn(0, state.text.length))
+        scope.launch { scroll.animateScrollTo(result.getLineTop(line).toInt()) }
+    }
+
+    fun step(forward: Boolean) {
+        val from = if (forward) field.selection.max else field.selection.min
+        TextSearch.next(state.text, query, matchCase, from, forward)?.let(::select)
+    }
+
     Column(Modifier.fillMaxSize()) {
+        if (finding) {
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        placeholder = { Text("Find") },
+                        modifier = Modifier.weight(1f).testTag("find-field"),
+                    )
+                    Text(if (query.isEmpty()) "" else "$matches", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp))
+                    TextButton(onClick = { step(false) }, modifier = Modifier.testTag("find-previous")) { Text("Prev") }
+                    TextButton(onClick = { step(true) }, modifier = Modifier.testTag("find-next")) { Text("Next") }
+                }
+                if (state.canEdit) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = replacement,
+                            onValueChange = { replacement = it },
+                            singleLine = true,
+                            placeholder = { Text("Replace with") },
+                            modifier = Modifier.weight(1f).testTag("replace-field"),
+                        )
+                        TextButton(onClick = {
+                            val sel = field.selection
+                            val selected = field.text.substring(sel.min, sel.max)
+                            if (query.isNotEmpty() && selected.equals(query, ignoreCase = !matchCase)) {
+                                val changed = TextSearch.replaceAt(field.text, sel.min, sel.max - sel.min, replacement)
+                                field = TextFieldValue(changed, androidx.compose.ui.text.TextRange(sel.min + replacement.length))
+                                host.controller.viewerEdit(changed)
+                            }
+                            step(true)
+                        }) { Text("Replace") }
+                        TextButton(onClick = {
+                            val (changed, count) = TextSearch.replaceAll(field.text, query, replacement, matchCase)
+                            if (count > 0) {
+                                field = TextFieldValue(changed)
+                                host.controller.viewerEdit(changed)
+                            }
+                        }, modifier = Modifier.testTag("replace-all")) { Text("All") }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = matchCase, onCheckedChange = { matchCase = it })
+                    Text("Match case", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
         BasicTextField(
             value = field,
             onValueChange = { changed ->
@@ -281,7 +355,8 @@ private fun SingleFieldText(state: ViewerState.Text, host: ItemHost) {
             textStyle = monospace.copy(color = scheme.onSurface),
             cursorBrush = SolidColor(scheme.primary),
             visualTransformation = transformation,
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp).testTag("editor"),
+            onTextLayout = { layout = it },
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(12.dp).testTag("editor"),
         )
         HorizontalDivider()
         val caret = field.selection.start.coerceIn(0, field.text.length)
@@ -291,11 +366,14 @@ private fun SingleFieldText(state: ViewerState.Text, host: ItemHost) {
             for (i in 0 until caret) if (field.text[i] == '\n') { line++; column = 1 } else column++
             line to column
         }
-        Text(
-            "Ln ${position.first}, Col ${position.second}  ·  ${state.lineEnding.label}  ·  UTF-8  ·  ${state.language.name}",
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Ln ${position.first}, Col ${position.second}  ·  ${state.lineEnding.label}  ·  UTF-8  ·  ${state.language.name}",
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+            TextButton(onClick = { finding = !finding }, modifier = Modifier.testTag("find-toggle")) { Text(if (finding) "Hide find" else "Find") }
+        }
     }
 }
 
