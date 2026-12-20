@@ -158,7 +158,9 @@ class ViewerCoreTest {
 
     @Test fun hexRowsAreFormatted() {
         val data = "Hello, World!\n\u0001".encodeToByteArray()
-        assertEquals(2, HexFormat.rowCount(data.size))
+        assertEquals(1, HexFormat.rowCount(data.size))
+        assertEquals(2, HexFormat.rowCount(17))
+        assertEquals(0, HexFormat.rowCount(0))
         assertEquals("00000000", HexFormat.offset(0))
         assertEquals("00000010", HexFormat.offset(1))
         assertEquals("48 65 6C 6C 6F 2C 20 57  6F 72 6C 64 21 0A 01   ".trimEnd(), HexFormat.hex(data, 0).trimEnd())
