@@ -56,10 +56,10 @@ class AndroidEmbeddedViewers(private val context: Context) : EmbeddedViewers {
 
     @Composable
     override fun Content(item: FileItem, modifier: Modifier) {
-        if (item.name.substringAfterLast('.', "").lowercase() == "pdf") {
-            PdfPages(item, modifier)
-        } else {
-            MediaPlayer(item, modifier)
+        when (item.name.substringAfterLast('.', "").lowercase()) {
+            "pdf" -> PdfPages(item, modifier)
+            "ttf", "otf" -> FontPreview(item, modifier)
+            else -> MediaPlayer(item, modifier)
         }
     }
 
@@ -105,6 +105,60 @@ class AndroidEmbeddedViewers(private val context: Context) : EmbeddedViewers {
                     "This device cannot play this file. Try Open with another app in the menu.",
                     color = Color.White,
                     modifier = Modifier.padding(24.dp),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun FontPreview(item: FileItem, modifier: Modifier) {
+        val typeface by produceState<Result<android.graphics.Typeface>?>(null, item.ref) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = when (val ref = item.ref) {
+                        is FileRef.Path -> File(ref.path)
+                        is FileRef.Document -> File(context.cacheDir, "font-preview.bin").also { target ->
+                            context.contentResolver.openInputStream(uriOf(item))!!.use { input ->
+                                target.outputStream().use { input.copyTo(it) }
+                            }
+                        }
+                    }
+                    android.graphics.Typeface.createFromFile(file)
+                }
+            }
+        }
+        val result = typeface
+        Box(modifier.background(Color(0xFF202020)), contentAlignment = Alignment.TopStart) {
+            when {
+                result == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                result.isFailure -> Text("This font could not be loaded.", color = Color.White, modifier = Modifier.padding(24.dp))
+                else -> AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        val scroll = android.widget.ScrollView(ctx)
+                        val column = android.widget.LinearLayout(ctx)
+                        column.orientation = android.widget.LinearLayout.VERTICAL
+                        column.setPadding(48, 32, 48, 32)
+                        val samples = listOf(
+                            24f to "The quick brown fox jumps over the lazy dog",
+                            40f to "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                            40f to "abcdefghijklmnopqrstuvwxyz",
+                            40f to "0123456789 !?@#%&*()[]{}",
+                            18f to "Pack my box with five dozen liquor jugs. Sphinx of black quartz, judge my vow.",
+                            12f to "How vexingly quick daft zebras jump! The five boxing wizards jump quickly.",
+                        )
+                        for ((size, text) in samples) {
+                            val view = android.widget.TextView(ctx)
+                            view.typeface = result.getOrNull()
+                            view.textSize = size
+                            view.setTextColor(AndroidColor.WHITE)
+                            view.text = text
+                            view.setPadding(0, 0, 0, 24)
+                            column.addView(view)
+                        }
+                        scroll.addView(column)
+                        scroll
+                    },
                 )
             }
         }

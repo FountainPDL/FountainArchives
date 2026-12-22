@@ -107,3 +107,53 @@ class DocumentsTest {
         assertTrue(!text.contains("p{}"))
     }
 }
+
+class OfficeReadersTest {
+    private fun zip(vararg entries: Pair<String, String>): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { z ->
+            for ((name, content) in entries) {
+                z.putNextEntry(ZipEntry(name))
+                z.write(content.toByteArray())
+                z.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    @Test
+    fun readsXlsxSheets() {
+        val ns = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+        val book = zip(
+            "xl/workbook.xml" to "<workbook $ns><sheets><sheet name=\"Budget\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>",
+            "xl/_rels/workbook.xml.rels" to "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/></Relationships>",
+            "xl/sharedStrings.xml" to "<sst $ns><si><t>Item</t></si><si><t>Rent</t></si></sst>",
+            "xl/worksheets/sheet1.xml" to "<worksheet $ns><sheetData>" +
+                "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"C1\"><v>42</v></c></row>" +
+                "<row r=\"2\"><c r=\"A2\" t=\"s\"><v>1</v></c><c r=\"B2\" t=\"b\"><v>1</v></c></row>" +
+                "</sheetData></worksheet>",
+        )
+        assertEquals("== Budget ==\nItem\t\t42\nRent\tTRUE", JvmDocuments.read(book, DocFormat.XLSX))
+    }
+
+    @Test
+    fun readsPptxSlidesInNumericOrder() {
+        val a = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
+        val deck = zip(
+            "ppt/slides/slide10.xml" to "<p:sld $a xmlns:p=\"p\"><a:p><a:r><a:t>Ten</a:t></a:r></a:p></p:sld>",
+            "ppt/slides/slide2.xml" to "<p:sld $a xmlns:p=\"p\"><a:p><a:r><a:t>Two</a:t></a:r></a:p></p:sld>",
+        )
+        assertEquals("— Slide 1 —\nTwo\n\n— Slide 2 —\nTen", JvmDocuments.read(deck, DocFormat.PPTX))
+    }
+
+    @Test
+    fun readsOds() {
+        val ns = "xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\""
+        val sheet = zip(
+            "content.xml" to "<office:document-content $ns><office:body><office:spreadsheet><table:table table:name=\"S1\">" +
+                "<table:table-row><table:table-cell><text:p>a</text:p></table:table-cell><table:table-cell table:number-columns-repeated=\"2\"><text:p>b</text:p></table:table-cell></table:table-row>" +
+                "</table:table></office:spreadsheet></office:body></office:document-content>",
+        )
+        assertEquals("== S1 ==\na\tb\tb", JvmDocuments.read(sheet, DocFormat.ODS))
+    }
+}

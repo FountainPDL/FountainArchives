@@ -978,7 +978,7 @@ class AppController(
             return ViewerState.Failed(item, "This document could not be read. It may be damaged or password protected.")
         }
         val reason = when {
-            !format.editable -> "Books are shown as plain text and cannot be edited."
+            !format.editable -> "This ${format.label.lowercase()} is shown as plain text for reading. Editing it is not supported yet."
             parent == null -> "The folder this file is in is not known, so it cannot be saved here."
             text.length > 200_000 -> "This document is too long to edit here, so it is shown for reading only."
             else -> null

@@ -230,11 +230,12 @@ object JvmDocuments : Documents {
     private fun model(format: DocFormat): ParagraphModel = when (format) {
         DocFormat.DOCX -> WordModel
         DocFormat.ODT -> OdfModel
-        DocFormat.EPUB -> throw IllegalArgumentException("Books cannot be edited.")
+        else -> throw IllegalArgumentException("${format.label}s cannot be edited yet.")
     }
 
     override fun read(bytes: ByteArray, format: DocFormat): String {
         if (format == DocFormat.EPUB) return EpubText.read(bytes)
+        if (!format.editable) return OfficeReaders.read(bytes, format)
         val m = model(format)
         val xml = entry(bytes, m.entryName) ?: throw IllegalArgumentException("This is not a valid ${format.label.lowercase()}: ${m.entryName} is missing.")
         val doc = parse(xml)

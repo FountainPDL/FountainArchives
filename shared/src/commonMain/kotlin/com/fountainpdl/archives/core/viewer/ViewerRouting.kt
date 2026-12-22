@@ -6,17 +6,17 @@ enum class ViewerKind { IMAGE, TEXT_OR_HEX, EMBEDDED, EXTERNAL }
 object ViewerRouting {
     /** Formats that need their own viewer (planned); until it exists they go to another app. */
     private val notBuiltInYet = setOf(
-        "doc", "xls", "xlsx", "ppt", "pptx", "ods", "odp", "rtf", "mobi",
+        "doc", "xls", "ppt", "rtf", "mobi",
                 "apk", "apks", "apkm", "xapk", "aab", "heic", "heif", "avif",
     )
 
     /** Played or rendered by the platform's own components (PDF pages, audio and video). */
     val embeddedExtensions = setOf(
-        "pdf",
+        "pdf", "ttf", "otf",
         "mp4", "mkv", "webm", "avi", "mov", "3gp", "m4v", "mp3", "m4a", "aac", "ogg", "opus", "flac", "wav", "amr",
     )
 
-    val documentExtensions = setOf("docx", "odt", "epub")
+    val documentExtensions = setOf("docx", "odt", "epub", "xlsx", "ods", "pptx", "odp")
 
     fun kindFor(fileName: String, canShowImages: Boolean, canEmbed: Boolean = false, canReadDocuments: Boolean = false): ViewerKind {
         val dot = fileName.lastIndexOf('.')

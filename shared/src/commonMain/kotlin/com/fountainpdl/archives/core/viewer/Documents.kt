@@ -5,6 +5,10 @@ enum class DocFormat(val label: String, val editable: Boolean) {
     DOCX("Word document", true),
     ODT("OpenDocument text", true),
     EPUB("Book", false),
+    XLSX("Excel spreadsheet", false),
+    ODS("OpenDocument spreadsheet", false),
+    PPTX("PowerPoint presentation", false),
+    ODP("OpenDocument presentation", false),
     ;
 
     companion object {
@@ -12,6 +16,10 @@ enum class DocFormat(val label: String, val editable: Boolean) {
             "docx" -> DOCX
             "odt" -> ODT
             "epub" -> EPUB
+            "xlsx" -> XLSX
+            "ods" -> ODS
+            "pptx" -> PPTX
+            "odp" -> ODP
             else -> null
         }
     }
