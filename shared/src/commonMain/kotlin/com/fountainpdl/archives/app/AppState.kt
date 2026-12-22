@@ -103,6 +103,12 @@ data class ArchiveUiState(
     val current: ArchiveLevel get() = levels.last()
 }
 
+/**
+ * One browsing tab. The tab being shown keeps its folder in [AppUiState.folder]; [folder] here is
+ * only up to date for tabs that are in the background.
+ */
+data class BrowserTab(val id: Long, val folder: OpenFolder? = null)
+
 data class SizeState(val folder: FileRef, val stats: FolderStats)
 
 data class AppUiState(
@@ -133,6 +139,8 @@ data class AppUiState(
     /** The text, hex or image viewer, when one is open. */
     val viewer: ViewerState? = null,
     val checksum: ChecksumState? = null,
+    val tabs: List<BrowserTab> = listOf(BrowserTab(0)),
+    val activeTab: Int = 0,
 ) {
     val canGoBack: Boolean get() = destination != Destination.HOME || page != null || selection.isNotEmpty() || archive != null || viewer != null
 }

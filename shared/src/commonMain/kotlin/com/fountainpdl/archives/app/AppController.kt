@@ -79,6 +79,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val CACHED_FOLDERS = 16
+private const val MAX_TABS = 8
 private const val ANDROID_PRIMARY_TREE = "com.android.externalstorage.documents/tree/primary%3A"
 
 /**
@@ -233,6 +234,60 @@ class AppController(
         val folder = state.value.folder ?: return
         cache.remove(folder.trail.last().ref)
         show(folder)
+    }
+
+    private var nextTabId = 1L
+
+    /** Opens another tab at the folder being shown, and switches to it. */
+    fun newTab() {
+        val current = state.value
+        if (current.tabs.size >= MAX_TABS) {
+            showNotice("You can have up to $MAX_TABS tabs open.")
+            return
+        }
+        mutableState.update { s ->
+            val saved = s.tabs.toMutableList()
+            saved[s.activeTab] = saved[s.activeTab].copy(folder = s.folder)
+            saved.add(s.activeTab + 1, BrowserTab(nextTabId++, s.folder))
+            s.copy(tabs = saved, activeTab = s.activeTab + 1, selection = emptySet(), destination = Destination.BROWSE, archive = null)
+        }
+    }
+
+    fun switchTab(index: Int) {
+        if (index == state.value.activeTab || index !in state.value.tabs.indices) return
+        mutableState.update { s ->
+            val saved = s.tabs.toMutableList()
+            saved[s.activeTab] = saved[s.activeTab].copy(folder = s.folder)
+            s.copy(tabs = saved, activeTab = index, folder = saved[index].folder, selection = emptySet(), archive = null, destination = Destination.BROWSE)
+        }
+        reloadIfUnfinished()
+    }
+
+    fun closeTab(index: Int) {
+        val current = state.value
+        if (current.tabs.size <= 1 || index !in current.tabs.indices) return
+        mutableState.update { s ->
+            val saved = s.tabs.toMutableList()
+            saved[s.activeTab] = saved[s.activeTab].copy(folder = s.folder)
+            saved.removeAt(index)
+            val active = when {
+                index < s.activeTab -> s.activeTab - 1
+                index == s.activeTab -> minOf(index, saved.size - 1)
+                else -> s.activeTab
+            }
+            if (index == s.activeTab) {
+                s.copy(tabs = saved, activeTab = active, folder = saved[active].folder, selection = emptySet(), archive = null)
+            } else {
+                s.copy(tabs = saved, activeTab = active)
+            }
+        }
+        reloadIfUnfinished()
+    }
+
+    /** A background tab may have been left while its folder was still loading. */
+    private fun reloadIfUnfinished() {
+        val folder = state.value.folder ?: return
+        if (folder.listing is Listing.Loading) show(folder)
     }
 
     fun closeFolder() {

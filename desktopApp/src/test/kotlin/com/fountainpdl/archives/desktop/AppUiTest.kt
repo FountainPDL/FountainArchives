@@ -147,6 +147,32 @@ class AppUiTest {
     }
 
     @Test
+    fun keepsTwoFoldersOpenInTabs() = runComposeUiTest {
+        val controller = AppController(
+            gateway, store, library, CoroutineScope(Dispatchers.Unconfined),
+            computeDispatcher = Dispatchers.Unconfined, searchDelayMillis = 0,
+        )
+        setContent {
+            FountainApp(controller, actions, PlatformInfo(PlatformKind.DESKTOP, "test"), "test")
+        }
+        onNodeWithText("Test drive").performClick()
+        onNodeWithText("notes.txt").assertExists()
+
+        onNodeWithTag("tab-new").performClick()
+        assertEquals(2, controller.state.value.tabs.size)
+        onNodeWithText("Projects").performClick()
+        onNodeWithText("This folder is empty.").assertExists()
+
+        onNodeWithTag("tab-0").performClick()
+        onNodeWithText("notes.txt").assertExists()
+        assertEquals(0, controller.state.value.activeTab)
+
+        onNodeWithTag("tab-close-1").performClick()
+        assertEquals(1, controller.state.value.tabs.size)
+        onNodeWithText("notes.txt").assertExists()
+    }
+
+    @Test
     fun selectsAndDeletesAfterConfirmation() = runComposeUiTest {
         val root = Files.createTempDirectory("fountain-ui-ops").toFile()
         try {

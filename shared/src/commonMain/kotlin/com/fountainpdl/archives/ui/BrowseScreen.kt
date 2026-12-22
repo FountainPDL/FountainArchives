@@ -2,7 +2,11 @@ package com.fountainpdl.archives.ui
 
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,10 +62,42 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun BrowseScreen(state: AppUiState, host: ItemHost) {
     val folder = state.folder
-    when {
-        state.archive != null -> ArchiveScreen(state, host)
-        folder == null -> LocationList(state, host)
-        else -> FolderView(folder, state, host)
+    Column(Modifier.fillMaxSize()) {
+        if (state.archive == null && state.selection.isEmpty()) TabStrip(state, host.controller)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                state.archive != null -> ArchiveScreen(state, host)
+                folder == null -> LocationList(state, host)
+                else -> FolderView(folder, state, host)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabStrip(state: AppUiState, controller: com.fountainpdl.archives.app.AppController) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        state.tabs.forEachIndexed { index, tab ->
+            val active = index == state.activeTab
+            val shown = if (active) state.folder else tab.folder
+            val title = shown?.trail?.last()?.name ?: "Browse"
+            androidx.compose.material3.FilterChip(
+                selected = active,
+                onClick = { controller.switchTab(index) },
+                label = { Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp)) },
+                trailingIcon = if (state.tabs.size > 1) {
+                    { Text("×", modifier = Modifier.clickable { controller.closeTab(index) }.padding(horizontal = 6.dp).testTag("tab-close-$index")) }
+                } else {
+                    null
+                },
+                modifier = Modifier.testTag("tab-$index"),
+            )
+        }
+        androidx.compose.material3.TextButton(onClick = controller::newTab, modifier = Modifier.testTag("tab-new")) { Text("+ Tab") }
     }
 }
 
