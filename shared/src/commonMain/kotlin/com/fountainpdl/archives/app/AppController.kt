@@ -258,9 +258,49 @@ class AppController(
         mutableState.update { s ->
             val saved = s.tabs.toMutableList()
             saved[s.activeTab] = saved[s.activeTab].copy(folder = s.folder)
-            s.copy(tabs = saved, activeTab = index, folder = saved[index].folder, selection = emptySet(), archive = null, destination = Destination.BROWSE)
+            // Moving focus inside a split keeps the same two panes.
+            val split = if (s.splitTab == saved[index].id) saved[s.activeTab].id else s.splitTab
+            s.copy(tabs = saved, activeTab = index, folder = saved[index].folder, selection = emptySet(), archive = null, destination = Destination.BROWSE, splitTab = split)
         }
-        reloadIfUnfinished()
+        if (state.value.splitTab != null) state.value.folder?.let { if (it.listing is Listing.Done) refreshFolder() else reloadIfUnfinished() } else reloadIfUnfinished()
+    }
+
+    /** Shows a second folder next to the first (or hides it again). */
+    fun toggleSplit() {
+        if (state.value.splitTab != null) {
+            mutableState.update { it.copy(splitTab = null) }
+            return
+        }
+        if (state.value.tabs.size == 1) newTab()
+        mutableState.update { s ->
+            val other = s.tabs[if (s.activeTab > 0) s.activeTab - 1 else s.activeTab + 1]
+            s.copy(splitTab = other.id)
+        }
+    }
+
+    private fun otherPaneFolder(): FileRef? {
+        val s = state.value
+        val id = s.splitTab ?: return null
+        return s.tabs.firstOrNull { it.id == id }?.folder?.trail?.last()?.ref
+    }
+
+    /** Copies or moves the selected items into the folder shown in the other pane. */
+    fun sendToOtherPane(move: Boolean) {
+        val queue = queue ?: return
+        val items = selectedItems()
+        if (items.isEmpty()) return
+        val target = otherPaneFolder()
+        if (target == null) {
+            showNotice("Open a folder in the other pane first.")
+            return
+        }
+        val source = state.value.folder?.trail?.last()?.ref
+        if (move && source == target) {
+            showNotice("The other pane shows this same folder.")
+            return
+        }
+        queue.enqueue(OperationRequest(if (move) OperationKind.MOVE else OperationKind.COPY, items, target, source))
+        clearSelection()
     }
 
     fun closeTab(index: Int) {
@@ -269,16 +309,18 @@ class AppController(
         mutableState.update { s ->
             val saved = s.tabs.toMutableList()
             saved[s.activeTab] = saved[s.activeTab].copy(folder = s.folder)
+            val removedId = saved[index].id
             saved.removeAt(index)
+            val split = if (s.splitTab == removedId || saved.size < 2) null else s.splitTab
             val active = when {
                 index < s.activeTab -> s.activeTab - 1
                 index == s.activeTab -> minOf(index, saved.size - 1)
                 else -> s.activeTab
             }
             if (index == s.activeTab) {
-                s.copy(tabs = saved, activeTab = active, folder = saved[active].folder, selection = emptySet(), archive = null)
+                s.copy(tabs = saved, activeTab = active, folder = saved[active].folder, selection = emptySet(), archive = null, splitTab = split.takeIf { it != saved[active].id })
             } else {
-                s.copy(tabs = saved, activeTab = active)
+                s.copy(tabs = saved, activeTab = active, splitTab = split)
             }
         }
         reloadIfUnfinished()

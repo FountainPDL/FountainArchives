@@ -3,6 +3,9 @@ package com.fountainpdl.archives.ui
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.widthIn
@@ -40,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -64,12 +68,17 @@ internal fun BrowseScreen(state: AppUiState, host: ItemHost) {
     val folder = state.folder
     Column(Modifier.fillMaxSize()) {
         if (state.archive == null && state.selection.isEmpty()) TabStrip(state, host.controller)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                state.archive != null -> ArchiveScreen(state, host)
-                folder == null -> LocationList(state, host)
-                else -> FolderView(folder, state, host)
+        val other = state.splitTab?.let { id -> state.tabs.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }
+        if (other == null || state.archive != null) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    state.archive != null -> ArchiveScreen(state, host)
+                    folder == null -> LocationList(state, host)
+                    else -> FolderView(folder, state, host)
+                }
             }
+        } else {
+            SplitPanes(state, host, other)
         }
     }
 }
@@ -98,6 +107,9 @@ private fun TabStrip(state: AppUiState, controller: com.fountainpdl.archives.app
             )
         }
         androidx.compose.material3.TextButton(onClick = controller::newTab, modifier = Modifier.testTag("tab-new")) { Text("+ Tab") }
+        androidx.compose.material3.TextButton(onClick = controller::toggleSplit, modifier = Modifier.testTag("tab-split")) {
+            Text(if (state.splitTab == null) "Split" else "Unsplit")
+        }
     }
 }
 
@@ -253,6 +265,16 @@ private fun SelectionHeader(state: AppUiState, host: ItemHost) {
                     DropdownMenuItem(text = { Text("Details") }, onClick = {
                         more = false
                         controller.hitFor(only)?.let(host::showDetails)
+                    })
+                }
+                if (state.canModify && state.splitTab != null) {
+                    DropdownMenuItem(text = { Text("Copy to other pane") }, modifier = Modifier.testTag("copy-other-pane"), onClick = {
+                        more = false
+                        controller.sendToOtherPane(move = false)
+                    })
+                    DropdownMenuItem(text = { Text("Move to other pane") }, modifier = Modifier.testTag("move-other-pane"), onClick = {
+                        more = false
+                        controller.sendToOtherPane(move = true)
                     })
                 }
                 if (state.canModify && state.selection.size > 1) {
@@ -492,4 +514,45 @@ internal fun Problem(message: String, buttons: @Composable () -> Unit) {
 @Composable
 private fun Notice(message: String) {
     SupportingText(message, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+}
+
+/** Two folders at once: side by side on wide screens, one above the other on narrow ones. */
+@Composable
+private fun ColumnScope.SplitPanes(state: AppUiState, host: ItemHost, otherIndex: Int) {
+    val controller = host.controller
+    val passive = state.copy(selection = emptySet())
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val wide = maxWidth >= 600.dp
+        val order = listOf(state.activeTab, otherIndex).sorted()
+        @Composable
+        fun pane(index: Int, modifier: Modifier) {
+            val active = index == state.activeTab
+            val tab = state.tabs[index]
+            androidx.compose.runtime.key(tab.id) {
+                Box(
+                    modifier
+                        .padding(2.dp)
+                        .border(2.dp, if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .testTag(if (active) "pane-active" else "pane-passive"),
+                ) {
+                    val shown = if (active) state.folder else tab.folder
+                    val shownState = if (active) state else passive
+                    if (shown == null) LocationList(shownState, host) else FolderView(shown, shownState, host)
+                    if (!active) {
+                        // A tap on the other pane moves focus to it instead of opening what was tapped.
+                        Box(Modifier.matchParentSize().clickable { controller.switchTab(index) })
+                    }
+                }
+            }
+        }
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                for (index in order) pane(index, Modifier.weight(1f).fillMaxHeight())
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                for (index in order) pane(index, Modifier.weight(1f).fillMaxWidth())
+            }
+        }
+    }
 }

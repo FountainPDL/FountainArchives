@@ -141,6 +141,8 @@ data class AppUiState(
     val checksum: ChecksumState? = null,
     val tabs: List<BrowserTab> = listOf(BrowserTab(0)),
     val activeTab: Int = 0,
+    /** Id of the tab shown in the second pane when the screen is split. */
+    val splitTab: Long? = null,
 ) {
     val canGoBack: Boolean get() = destination != Destination.HOME || page != null || selection.isNotEmpty() || archive != null || viewer != null
 }

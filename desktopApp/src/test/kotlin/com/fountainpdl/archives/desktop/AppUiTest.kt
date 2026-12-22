@@ -1,6 +1,7 @@
 package com.fountainpdl.archives.desktop
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -170,6 +171,47 @@ class AppUiTest {
         onNodeWithTag("tab-close-1").performClick()
         assertEquals(1, controller.state.value.tabs.size)
         onNodeWithText("notes.txt").assertExists()
+    }
+
+    @Test
+    fun splitsTheScreenAndCopiesToTheOtherPane() = runComposeUiTest {
+        val root = Files.createTempDirectory("fountain-ui-split").toFile()
+        try {
+            File(root, "a.txt").writeText("alpha")
+            File(root, "dest").mkdirs()
+            val controller = AppController(
+                DesktopStorageGateway(root), store, library, CoroutineScope(Dispatchers.Default),
+                computeDispatcher = Dispatchers.Unconfined, searchDelayMillis = 0, backend = PathFileBackend(),
+            )
+            setContent {
+                FountainApp(controller, actions, PlatformInfo(PlatformKind.DESKTOP, "test"), "test")
+            }
+            waitUntil(timeoutMillis = 10_000) { controller.state.value.storage.locations.isNotEmpty() }
+            controller.openLocation(controller.state.value.storage.locations.first { it.id == "home" })
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("a.txt").assertExists() }.isSuccess }
+
+            onNodeWithTag("tab-split").performClick()
+            assertEquals(2, controller.state.value.tabs.size)
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("a.txt").fetchSemanticsNodes().size == 2 }
+            onNodeWithTag("pane-active").assertExists()
+            onNodeWithTag("pane-passive").assertExists()
+
+            // The active (second) pane goes into "dest"; the first pane stays at the top.
+            val dest = (controller.state.value.folder!!.listing as com.fountainpdl.archives.app.Listing.Done).visible.first { it.name == "dest" }
+            controller.openChild(dest)
+            controller.switchTab(0)
+            waitUntil(timeoutMillis = 10_000) { controller.state.value.folder?.listing is com.fountainpdl.archives.app.Listing.Done }
+            val a = (controller.state.value.folder!!.listing as com.fountainpdl.archives.app.Listing.Done).visible.first { it.name == "a.txt" }
+            controller.toggleSelected(a)
+            controller.sendToOtherPane(move = false)
+            waitUntil(timeoutMillis = 10_000) { File(root, "dest/a.txt").exists() }
+            assertTrue(File(root, "a.txt").exists())
+
+            onNodeWithTag("tab-split").performClick()
+            assertEquals(null, controller.state.value.splitTab)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test
