@@ -26,7 +26,8 @@ The goal is every feature on every platform. Ticked means built and passing CI.
 - [x] Checksums (MD5, SHA-1, SHA-256, SHA-512, CRC-32) with compare; batch rename with preview
 - [x] App icons on app-named folders in Android/data, obb and media
 - [ ] Audio and video player, PDF and Office viewing and editing, epub, fonts (Phase 6b)
-- [ ] Tabs, dual pane, drag and drop, keyboard shortcuts, context menus on desktop and tablets
+- [ ] Tabs, dual pane, drag and drop, keyboard shortcuts, context menus on desktop and tablets (Phase 6c)
+- [ ] ZArchiver: two tabs/panes, pull down for the storage view. Files: split windows, app storage such as Termux. Explorer: dragging files, richer settings (Phase 6c)
 - [ ] Details and tiles views, quick access pins, folder compare, duplicate finder, empty-folder cleaner
 - [ ] Trash, storage analysis, large file finder (Phase 7)
 - [ ] APK install, app list, backup, uninstall (Phase 8, Android only)
