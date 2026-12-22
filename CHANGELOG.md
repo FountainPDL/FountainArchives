@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 (Phase 6c, part 2)
+
+- Split screen: tap "Split" in the tab strip to see two folders at once. They sit side by side on wide screens and
+  one above the other on narrow ones. Tap a pane to work in it (it gets a coloured border). Select files and use
+  "Copy to other pane" or "Move to other pane" in the menu. "Unsplit" goes back to one folder.
+
 ## 0.11.0 (Phase 6c, part 1)
 
 - Browsing tabs: a tab strip above the folder lists your open tabs. "+ Tab" opens another tab at the current
