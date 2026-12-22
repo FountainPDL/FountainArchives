@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 (Phase 6b, part 2)
+
+- Word (.docx) and OpenDocument (.odt) documents open inside the app as text, one paragraph per line, and can be
+  edited and saved. Only paragraphs you change are rewritten; pictures, tables and styles are kept.
+- epub books open as plain text in reading order (read-only).
+
 ## 0.8.0 (Phase 6b, part 1)
 
 - PDF files open inside the app, page by page (Android's own renderer).

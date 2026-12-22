@@ -9,7 +9,7 @@
 | 4 | Archive browsing and extraction | Done; CI and emulator archive test passing, device testing needed |
 | 5 | Archive creation and management | Done (zip editing only; split volumes, 7z/tar editing and conversion still to do); CI passing, device testing needed |
 | 6 | Built-in text and code editor (language detection, highlighting), hex viewer, image viewer, checksums, batch rename | Done; CI and emulator tests passing, device testing needed |
-| 6b | Built-in viewers still to build: audio and video player, PDF, editable Office documents (docx, xlsx, pptx, odt), epub, fonts, SVG, animated GIF, EXIF, find and replace in text | Part 1 done: PDF, audio/video (Android), find and replace. Still to do: editable Office documents, epub, fonts, SVG, animated GIF, EXIF, desktop and iOS players |
+| 6b | Built-in viewers still to build: audio and video player, PDF, editable Office documents (docx, xlsx, pptx, odt), epub, fonts, SVG, animated GIF, EXIF, find and replace in text | Part 1 done: PDF, audio/video (Android), find and replace. Part 2 done: docx and odt editing, epub reading. Still to do: xlsx, pptx and ods, fonts, SVG, animated GIF, EXIF, desktop and iOS players |
 | 7 | Storage analysis and trash | Not started |
 | 8 | APK and app management | Not started |
 | 9 | Optional network storage | Not started |
