@@ -23,8 +23,11 @@ import com.fountainpdl.archives.core.operations.RenamePlan
 import com.fountainpdl.archives.core.operations.BatchRename
 import com.fountainpdl.archives.core.operations.HashAlgorithm
 import com.fountainpdl.archives.core.operations.Checksums
+import com.fountainpdl.archives.core.viewer.DocFormat
+import com.fountainpdl.archives.core.viewer.Documents
 import com.fountainpdl.archives.core.viewer.ViewerRouting
 import com.fountainpdl.archives.core.viewer.ViewerKind
+import com.fountainpdl.archives.core.viewer.LineEnding
 import com.fountainpdl.archives.core.viewer.TextCodec
 import com.fountainpdl.archives.core.viewer.Language
 import com.fountainpdl.archives.core.viewer.LanguageDetector
@@ -857,7 +860,7 @@ class AppController(
      * viewer yet (or the platform cannot read it), so the caller can hand it to another app.
      */
     fun openInViewer(item: FileItem, parent: FileRef?, siblings: List<FileItem>, canShowImages: Boolean, forceHex: Boolean = false, canEmbed: Boolean = false): Boolean {
-        val kind = if (forceHex) ViewerKind.TEXT_OR_HEX else ViewerRouting.kindFor(item.name, canShowImages, canEmbed)
+        val kind = if (forceHex) ViewerKind.TEXT_OR_HEX else ViewerRouting.kindFor(item.name, canShowImages, canEmbed, canReadDocuments = archives is Documents)
         when (kind) {
             ViewerKind.EXTERNAL -> return false
             ViewerKind.EMBEDDED -> {
@@ -895,6 +898,9 @@ class AppController(
     }
 
     private fun loadForViewer(files: FileBackend, item: FileItem, parent: FileRef?, forceHex: Boolean): ViewerState {
+        val docs = archives as? Documents
+        val docFormat = if (forceHex) null else DocFormat.fromFileName(item.name)
+        if (docs != null && docFormat != null) return loadDocument(files, docs, docFormat, item, parent)
         val limit = ViewerRouting.READ_LIMIT_BYTES
         var data = ByteArray(minOf(limit, maxOf(8192, (item.sizeBytes ?: 0L).coerceAtMost(limit.toLong()).toInt() + 1)))
         var length = 0
@@ -942,6 +948,43 @@ class AppController(
         val shown = minOf(length, ViewerRouting.HEX_LIMIT_BYTES)
         val why = if (looksText) "It could not be read as text, so the bytes are shown." else null
         return ViewerState.Hex(item, data.copyOf(shown), truncated || length > shown, why)
+    }
+
+    private fun readWhole(files: FileBackend, item: FileItem, limit: Int): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        val reader = files.openReader(item)
+        try {
+            while (true) {
+                val n = reader.read(buffer, 0, buffer.size)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+                if (out.size() > limit) return null
+            }
+        } finally {
+            reader.close()
+        }
+        return out.toByteArray()
+    }
+
+    private fun loadDocument(files: FileBackend, docs: Documents, format: DocFormat, item: FileItem, parent: FileRef?): ViewerState {
+        val bytes = readWhole(files, item, Documents.LIMIT_BYTES)
+            ?: return ViewerState.Failed(item, "This file is larger than ${Documents.LIMIT_BYTES / (1024 * 1024)} MB, which is too big to open here.")
+        val text = try {
+            docs.read(bytes, format)
+        } catch (error: IllegalArgumentException) {
+            return ViewerState.Failed(item, error.message ?: "This document could not be read.")
+        } catch (error: Exception) {
+            return ViewerState.Failed(item, "This document could not be read. It may be damaged or password protected.")
+        }
+        val reason = when {
+            !format.editable -> "Books are shown as plain text and cannot be edited."
+            parent == null -> "The folder this file is in is not known, so it cannot be saved here."
+            text.length > 200_000 -> "This document is too long to edit here, so it is shown for reading only."
+            else -> null
+        }
+        val language = LanguageDetector.detect("document.txt", "")
+        return ViewerState.Text(item, parent, language, text, text, false, LineEnding.LF, reason, document = format)
     }
 
     fun viewerEdit(text: String) = updateText { if (it.canEdit && !it.saving) it.copy(text = text, error = null) else it }
@@ -995,7 +1038,18 @@ class AppController(
         updateText { it.copy(saving = true, error = null, askDiscard = false) }
         scope.launch {
             val problem = try {
-                withContext(ioDispatcher) { replaceContent(files, v.item, parent, TextCodec.encode(text, v.hasBom, v.lineEnding)) }
+                withContext(ioDispatcher) {
+                    val format = v.document
+                    val docs = archives as? Documents
+                    val bytes = if (format != null && docs != null) {
+                        val original = readWhole(files, v.item, Documents.LIMIT_BYTES)
+                            ?: throw IllegalStateException("The document is too large to save here.")
+                        docs.write(original, format, text)
+                    } else {
+                        TextCodec.encode(text, v.hasBom, v.lineEnding)
+                    }
+                    replaceContent(files, v.item, parent, bytes)
+                }
                 null
             } catch (cancelled: CancellationException) {
                 throw cancelled

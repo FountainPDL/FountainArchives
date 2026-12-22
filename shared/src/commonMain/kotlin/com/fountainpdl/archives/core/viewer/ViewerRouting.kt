@@ -6,7 +6,7 @@ enum class ViewerKind { IMAGE, TEXT_OR_HEX, EMBEDDED, EXTERNAL }
 object ViewerRouting {
     /** Formats that need their own viewer (planned); until it exists they go to another app. */
     private val notBuiltInYet = setOf(
-        "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "epub", "mobi",
+        "doc", "xls", "xlsx", "ppt", "pptx", "ods", "odp", "rtf", "mobi",
                 "apk", "apks", "apkm", "xapk", "aab", "heic", "heif", "avif",
     )
 
@@ -16,11 +16,14 @@ object ViewerRouting {
         "mp4", "mkv", "webm", "avi", "mov", "3gp", "m4v", "mp3", "m4a", "aac", "ogg", "opus", "flac", "wav", "amr",
     )
 
-    fun kindFor(fileName: String, canShowImages: Boolean, canEmbed: Boolean = false): ViewerKind {
+    val documentExtensions = setOf("docx", "odt", "epub")
+
+    fun kindFor(fileName: String, canShowImages: Boolean, canEmbed: Boolean = false, canReadDocuments: Boolean = false): ViewerKind {
         val dot = fileName.lastIndexOf('.')
         val extension = if (dot > 0 && dot < fileName.lastIndex) fileName.substring(dot + 1).lowercase() else ""
         return when {
             extension in embeddedExtensions -> if (canEmbed) ViewerKind.EMBEDDED else ViewerKind.EXTERNAL
+            extension in documentExtensions -> if (canReadDocuments) ViewerKind.TEXT_OR_HEX else ViewerKind.EXTERNAL
             extension in notBuiltInYet -> ViewerKind.EXTERNAL
             extension in imageExtensions -> if (canShowImages) ViewerKind.IMAGE else ViewerKind.EXTERNAL
             else -> ViewerKind.TEXT_OR_HEX

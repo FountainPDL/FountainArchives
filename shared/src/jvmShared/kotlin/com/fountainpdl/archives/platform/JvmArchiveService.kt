@@ -38,7 +38,7 @@ class JvmArchiveService(
     private val cacheDir: File,
     private val localCopy: LocalCopy? = null,
     private val blocking: CoroutineDispatcher = Dispatchers.IO,
-) : ArchiveService, ArchiveCreator, ArchiveEditor, Checksums by JvmChecksums {
+) : ArchiveService, ArchiveCreator, ArchiveEditor, Checksums by JvmChecksums, com.fountainpdl.archives.core.viewer.Documents by JvmDocuments {
     override fun canEdit(format: ArchiveFormat, ref: FileRef) = format == ArchiveFormat.ZIP && ref is FileRef.Path
 
     private suspend fun edit(block: () -> String?): String? = withContext(blocking) {

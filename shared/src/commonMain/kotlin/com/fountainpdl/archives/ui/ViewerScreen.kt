@@ -251,6 +251,13 @@ private fun TextBody(state: ViewerState.Text, host: ItemHost) {
                 modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
+        if (state.document != null && state.canEdit) {
+            Text(
+                "Each line is a paragraph. Pictures, tables and styles are kept; formatting inside a paragraph you change may be simplified.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
         state.error?.let {
             Text(
                 it,

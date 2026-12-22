@@ -36,6 +36,8 @@ sealed interface ViewerState {
         val error: String? = null,
         /** True while the "unsaved changes" question is showing. */
         val askDiscard: Boolean = false,
+        /** Set when this is a document shown as text, one paragraph per line. */
+        val document: com.fountainpdl.archives.core.viewer.DocFormat? = null,
     ) : ViewerState {
         val dirty: Boolean get() = text != saved
         val canEdit: Boolean get() = readOnlyReason == null
