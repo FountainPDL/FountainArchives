@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 (Phase 6b, part 3)
+
+- Excel (.xlsx), OpenDocument spreadsheets (.ods), PowerPoint (.pptx) and OpenDocument presentations (.odp) open
+  inside the app as text: sheets as tab-separated rows, slides as their text. Reading only for now.
+- Fonts (.ttf, .otf) open in a preview with sample text (Android).
+
 ## 0.9.0 (Phase 6b, part 2)
 
 - Word (.docx) and OpenDocument (.odt) documents open inside the app as text, one paragraph per line, and can be
