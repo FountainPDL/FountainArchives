@@ -181,7 +181,7 @@ internal object OfficeReaders {
         if (slides.isEmpty()) throw IllegalArgumentException("No slides were found in this presentation.")
         val out = StringBuilder()
         for ((index, path) in slides.withIndex()) {
-            if (out.isNotEmpty()) out.append("\n\n")
+            if (out.isNotEmpty()) out.append("\n")
             out.append("— Slide ").append(index + 1).append(" —\n")
             for (p in descendants(parse(files.getValue(path)).documentElement, "p")) {
                 val text = descendants(p, "t").joinToString("") { it.textContent }
@@ -197,7 +197,7 @@ internal object OfficeReaders {
         if (pages.length == 0) throw IllegalArgumentException("No slides were found in this presentation.")
         val out = StringBuilder()
         for (i in 0 until pages.length) {
-            if (out.isNotEmpty()) out.append("\n\n")
+            if (out.isNotEmpty()) out.append("\n")
             out.append("— Slide ").append(i + 1).append(" —\n")
             val page = pages.item(i) as Element
             for (p in descendants(page, "p") + descendants(page, "h")) {
