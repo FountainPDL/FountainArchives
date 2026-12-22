@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0 (Phase 6c, part 1)
+
+- Browsing tabs: a tab strip above the folder lists your open tabs. "+ Tab" opens another tab at the current
+  folder, tap a tab to switch, "×" closes it. Up to 8 tabs, each remembers its own folder.
+
 ## 0.10.0 (Phase 6b, part 3)
 
 - Excel (.xlsx), OpenDocument spreadsheets (.ods), PowerPoint (.pptx) and OpenDocument presentations (.odp) open
