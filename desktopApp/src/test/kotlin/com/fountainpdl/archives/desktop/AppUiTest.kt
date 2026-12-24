@@ -276,7 +276,10 @@ class AppUiTest {
 
             onNodeWithContentDescription("More actions").performClick()
             onNodeWithText("Extract here").performClick()
-            waitUntil(timeoutMillis = 10_000) { File(root, "pack/inner.txt").exists() }
+            // A file can exist a moment before its content is written, so wait for the content itself.
+            waitUntil(timeoutMillis = 10_000) {
+                runCatching { File(root, "pack/inner.txt").readText() == "hello" && File(root, "pack/dir/x.txt").readText() == "x" }.getOrDefault(false)
+            }
             assertEquals("hello", File(root, "pack/inner.txt").readText())
             assertEquals("x", File(root, "pack/dir/x.txt").readText())
             assertFalse(File(root, "escape.txt").exists())
