@@ -3,6 +3,7 @@ package com.fountainpdl.archives.ui
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.border
@@ -118,13 +119,22 @@ private fun LocationList(state: AppUiState, host: ItemHost) {
     val controller = host.controller
     val actions = host.actions
     var forgetting by remember { mutableStateOf<StorageLocation?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Browse") {
             IconAction(FountainIcons.Refresh, "Refresh locations", onClick = controller::reloadStorage)
         }
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-            isRefreshing = state.storageLoading,
-            onRefresh = controller::reloadStorage,
+            isRefreshing = refreshing || state.storageLoading,
+            onRefresh = {
+                refreshing = true
+                controller.reloadStorage()
+                scope.launch {
+                    kotlinx.coroutines.delay(800)
+                    refreshing = false
+                }
+            },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
         LazyColumn(
@@ -182,6 +192,8 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
     // Created outside the loading branch so that the scroll position survives a reload.
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize()) {
         if (state.selection.isNotEmpty()) {
@@ -195,7 +207,7 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
             }
         }
         Breadcrumbs(folder, host)
-        StorageStrip(state.storage.locations.firstOrNull { it.id == folder.locationId }?.space)
+        StorageStrip(state, folder.locationId, controller)
         if (folder.filter != TypeFilter.ALL) {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 SupportingText("Showing folders and ${folder.filter.label.lowercase()}", Modifier.weight(1f))
@@ -205,8 +217,16 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
         HorizontalDivider()
 
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-            isRefreshing = folder.listing is Listing.Loading,
-            onRefresh = controller::refreshFolder,
+            isRefreshing = refreshing || folder.listing is Listing.Loading,
+            // A short minimum so a fast reload still shows that something happened.
+            onRefresh = {
+                refreshing = true
+                controller.refreshFolder()
+                scope.launch {
+                    kotlinx.coroutines.delay(800)
+                    refreshing = false
+                }
+            },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
         when (val listing = folder.listing) {
@@ -569,15 +589,40 @@ private fun ColumnScope.SplitPanes(state: AppUiState, host: ItemHost, otherIndex
     }
 }
 
-/** Free and total space of the storage the open folder is on, as a slim bar under the path. */
+/** Free space of the storage being browsed. Tap it to see every storage and jump to another one. */
 @Composable
-private fun StorageStrip(space: com.fountainpdl.archives.core.storage.SpaceInfo?) {
+private fun StorageStrip(state: AppUiState, locationId: String, controller: com.fountainpdl.archives.app.AppController) {
+    val space = state.storage.locations.firstOrNull { it.id == locationId }?.space
     if (space == null || space.totalBytes <= 0) return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("storage-strip")) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 16.dp, vertical = 4.dp).testTag("storage-strip"),
+    ) {
         androidx.compose.material3.LinearProgressIndicator(progress = { space.usedFraction }, modifier = Modifier.fillMaxWidth())
         Text(
-            "${com.fountainpdl.archives.core.model.formatByteSize(space.freeBytes)} free of ${com.fountainpdl.archives.core.model.formatByteSize(space.totalBytes)}",
+            "${com.fountainpdl.archives.core.model.formatByteSize(space.freeBytes)} free of ${com.fountainpdl.archives.core.model.formatByteSize(space.totalBytes)}" +
+                if (expanded) "  ·  tap to hide" else "  ·  tap for all storage",
             style = MaterialTheme.typography.labelSmall,
         )
+        if (expanded) {
+            for (location in state.storage.locations) {
+                val info = location.space
+                Column(
+                    Modifier.fillMaxWidth().clickable(enabled = location.root != null) {
+                        expanded = false
+                        controller.openLocation(location)
+                    }.padding(vertical = 6.dp).testTag("storage-row-${location.id}"),
+                ) {
+                    Text(location.name, style = MaterialTheme.typography.bodyMedium)
+                    if (info != null && info.totalBytes > 0) {
+                        androidx.compose.material3.LinearProgressIndicator(progress = { info.usedFraction }, modifier = Modifier.fillMaxWidth())
+                        Text(
+                            "${com.fountainpdl.archives.core.model.formatByteSize(info.freeBytes)} free of ${com.fountainpdl.archives.core.model.formatByteSize(info.totalBytes)}",
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
