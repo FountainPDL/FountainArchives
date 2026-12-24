@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1
+
+- Pull down to refresh now keeps its spinner on screen for a moment, so a fast reload no longer looks like nothing happened.
+- Tap the storage bar to open a list of every storage with its free space, and jump to any of them.
+
 ## 0.13.0 (Phase 6c, part 3)
 
 - A slim bar under the path shows how much space is free on the storage you are browsing.
