@@ -122,7 +122,13 @@ private fun LocationList(state: AppUiState, host: ItemHost) {
         ScreenHeader("Browse") {
             IconAction(FountainIcons.Refresh, "Refresh locations", onClick = controller::reloadStorage)
         }
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = state.storageLoading,
+            onRefresh = controller::reloadStorage,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
         LazyColumn(
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -150,6 +156,7 @@ private fun LocationList(state: AppUiState, host: ItemHost) {
             if (actions.canAddFolders) {
                 item { AccessButtons(actions, state.storage.fullAccess == FullAccess.NOT_GRANTED) }
             }
+        }
         }
     }
     forgetting?.let { location ->
@@ -188,6 +195,7 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
             }
         }
         Breadcrumbs(folder, host)
+        StorageStrip(state.storage.locations.firstOrNull { it.id == folder.locationId }?.space)
         if (folder.filter != TypeFilter.ALL) {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 SupportingText("Showing folders and ${folder.filter.label.lowercase()}", Modifier.weight(1f))
@@ -196,7 +204,11 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
         }
         HorizontalDivider()
 
-        Column(Modifier.weight(1f)) {
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = folder.listing is Listing.Loading,
+            onRefresh = controller::refreshFolder,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
         when (val listing = folder.listing) {
             Listing.Loading -> DelayedSpinner()
             is Listing.Done -> when (val result = listing.result) {
@@ -554,5 +566,18 @@ private fun ColumnScope.SplitPanes(state: AppUiState, host: ItemHost, otherIndex
                 for (index in order) pane(index, Modifier.weight(1f).fillMaxWidth())
             }
         }
+    }
+}
+
+/** Free and total space of the storage the open folder is on, as a slim bar under the path. */
+@Composable
+private fun StorageStrip(space: com.fountainpdl.archives.core.storage.SpaceInfo?) {
+    if (space == null || space.totalBytes <= 0) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("storage-strip")) {
+        androidx.compose.material3.LinearProgressIndicator(progress = { space.usedFraction }, modifier = Modifier.fillMaxWidth())
+        Text(
+            "${com.fountainpdl.archives.core.model.formatByteSize(space.freeBytes)} free of ${com.fountainpdl.archives.core.model.formatByteSize(space.totalBytes)}",
+            style = MaterialTheme.typography.labelSmall,
+        )
     }
 }

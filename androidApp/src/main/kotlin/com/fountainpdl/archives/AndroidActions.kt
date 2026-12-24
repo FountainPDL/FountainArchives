@@ -17,6 +17,7 @@ import com.fountainpdl.archives.core.storage.FileItem
 import com.fountainpdl.archives.core.storage.FileRef
 import com.fountainpdl.archives.core.storage.StorageLocation
 import com.fountainpdl.archives.platform.AndroidThumbnails
+import com.fountainpdl.archives.ui.AppStorageShortcut
 import com.fountainpdl.archives.ui.PlatformActions
 import java.io.File
 
@@ -115,6 +116,30 @@ class AndroidActions(
     override fun addFolder() {
         try {
             folderPicker.launch(null)
+        } catch (_: ActivityNotFoundException) {
+            showMessage("This device has no folder picker")
+        }
+    }
+
+    override val appStorageShortcuts: List<AppStorageShortcut> by lazy {
+        if (installed("com.termux")) listOf(AppStorageShortcut("termux", "Add Termux files")) else emptyList()
+    }
+
+    private fun installed(pkg: String): Boolean = try {
+        activity.packageManager.getPackageInfo(pkg, 0)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    override fun addAppStorage(shortcut: AppStorageShortcut) {
+        // Termux exposes its files as a documents provider. Opening the picker there saves hunting for it.
+        val start = when (shortcut.id) {
+            "termux" -> android.provider.DocumentsContract.buildTreeDocumentUri("com.termux.documents", "/data/data/com.termux/files/home")
+            else -> null
+        }
+        try {
+            folderPicker.launch(start)
         } catch (_: ActivityNotFoundException) {
             showMessage("This device has no folder picker")
         }

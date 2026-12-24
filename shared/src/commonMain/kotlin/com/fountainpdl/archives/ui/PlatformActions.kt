@@ -16,6 +16,11 @@ interface PlatformActions {
 
     fun addFolder()
 
+    /** Apps whose files can be added with one tap, such as Termux. Empty when none are installed. */
+    val appStorageShortcuts: List<AppStorageShortcut> get() = emptyList()
+
+    fun addAppStorage(shortcut: AppStorageShortcut) {}
+
     /** Withdraws the app's access to an added folder. No files are changed. */
     fun forgetFolder(location: StorageLocation)
 
@@ -41,3 +46,6 @@ interface EmbeddedViewers {
     @androidx.compose.runtime.Composable
     fun Content(item: FileItem, modifier: androidx.compose.ui.Modifier)
 }
+
+/** A button that opens the folder picker already pointed at another app's files. */
+data class AppStorageShortcut(val id: String, val label: String)

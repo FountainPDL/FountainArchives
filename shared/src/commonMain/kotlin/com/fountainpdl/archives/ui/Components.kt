@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -185,6 +186,9 @@ internal fun AccessButtons(actions: PlatformActions, showFullAccess: Boolean) {
         }
         if (actions.canAddFolders) {
             OutlinedButton(onClick = actions::addFolder) { Text("Add a folder") }
+            for (shortcut in actions.appStorageShortcuts) {
+                OutlinedButton(onClick = { actions.addAppStorage(shortcut) }, modifier = Modifier.testTag("app-storage-${shortcut.id}")) { Text(shortcut.label) }
+            }
         }
     }
 }
