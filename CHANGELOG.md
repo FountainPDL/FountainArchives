@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.2
+
+- Pulling a folder down now does both: it reloads the folder and opens the list of every storage with its free
+  space. Tap the bar, or pull again, to close or reopen it.
+
 ## 0.13.1
 
 - Pull down to refresh now keeps its spinner on screen for a moment, so a fast reload no longer looks like nothing happened.

@@ -193,6 +193,7 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
     var refreshing by remember { mutableStateOf(false) }
+    var storageOpen by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize()) {
@@ -207,7 +208,7 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
             }
         }
         Breadcrumbs(folder, host)
-        StorageStrip(state, folder.locationId, controller)
+        StorageStrip(state, folder.locationId, controller, storageOpen) { storageOpen = it }
         if (folder.filter != TypeFilter.ALL) {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 SupportingText("Showing folders and ${folder.filter.label.lowercase()}", Modifier.weight(1f))
@@ -221,6 +222,8 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
             // A short minimum so a fast reload still shows that something happened.
             onRefresh = {
                 refreshing = true
+                // Pulling down both reloads the folder and shows every storage with its free space.
+                storageOpen = true
                 controller.refreshFolder()
                 scope.launch {
                     kotlinx.coroutines.delay(800)
@@ -589,27 +592,38 @@ private fun ColumnScope.SplitPanes(state: AppUiState, host: ItemHost, otherIndex
     }
 }
 
-/** Free space of the storage being browsed. Tap it to see every storage and jump to another one. */
+/** Free space of the storage being browsed. Tap it, or pull the list down, to see every storage. */
 @Composable
-private fun StorageStrip(state: AppUiState, locationId: String, controller: com.fountainpdl.archives.app.AppController) {
+private fun StorageStrip(
+    state: AppUiState,
+    locationId: String,
+    controller: com.fountainpdl.archives.app.AppController,
+    expanded: Boolean,
+    onExpanded: (Boolean) -> Unit,
+) {
     val space = state.storage.locations.firstOrNull { it.id == locationId }?.space
-    if (space == null || space.totalBytes <= 0) return
-    var expanded by remember { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 16.dp, vertical = 4.dp).testTag("storage-strip"),
-    ) {
-        androidx.compose.material3.LinearProgressIndicator(progress = { space.usedFraction }, modifier = Modifier.fillMaxWidth())
-        Text(
-            "${com.fountainpdl.archives.core.model.formatByteSize(space.freeBytes)} free of ${com.fountainpdl.archives.core.model.formatByteSize(space.totalBytes)}" +
-                if (expanded) "  ·  tap to hide" else "  ·  tap for all storage",
-            style = MaterialTheme.typography.labelSmall,
-        )
+    val hasSpace = space != null && space.totalBytes > 0
+    if (!hasSpace && !expanded) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("storage-strip")) {
+        Column(Modifier.fillMaxWidth().clickable { onExpanded(!expanded) }) {
+            if (space != null && hasSpace) {
+                androidx.compose.material3.LinearProgressIndicator(progress = { space.usedFraction }, modifier = Modifier.fillMaxWidth())
+            }
+            Text(
+                (if (space != null && hasSpace) {
+                    "${com.fountainpdl.archives.core.model.formatByteSize(space.freeBytes)} free of ${com.fountainpdl.archives.core.model.formatByteSize(space.totalBytes)}  ·  "
+                } else {
+                    ""
+                }) + if (expanded) "tap to hide" else "tap for all storage",
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
         if (expanded) {
             for (location in state.storage.locations) {
                 val info = location.space
                 Column(
                     Modifier.fillMaxWidth().clickable(enabled = location.root != null) {
-                        expanded = false
+                        onExpanded(false)
                         controller.openLocation(location)
                     }.padding(vertical = 6.dp).testTag("storage-row-${location.id}"),
                 ) {
