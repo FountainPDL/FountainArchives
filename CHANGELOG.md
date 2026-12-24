@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 (Phase 6c, part 3)
+
+- A slim bar under the path shows how much space is free on the storage you are browsing.
+- Pull down on a folder, or on the Browse screen, to refresh it.
+- Android: an "Add Termux files" button (shown when Termux is installed) opens the folder picker at Termux's home.
+
 ## 0.12.0 (Phase 6c, part 2)
 
 - Split screen: tap "Split" in the tab strip to see two folders at once. They sit side by side on wide screens and
