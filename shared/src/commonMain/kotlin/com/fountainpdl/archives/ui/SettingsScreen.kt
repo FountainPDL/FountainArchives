@@ -16,7 +16,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -44,8 +54,19 @@ internal fun SettingsScreen(
 ) {
     val settings = state.settings
     val listing = settings.listing
+    var query by rememberSaveable { mutableStateOf("") }
+    val needle = query.trim().lowercase()
+    // A group shows when the search matches its name or any word listed for it.
+    fun shown(title: String, words: String) = needle.isEmpty() || needle in title.lowercase() || needle in words.lowercase()
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Settings")
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text("Search settings") },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("settings-search"),
+        )
         Box(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.TopCenter,
@@ -54,7 +75,7 @@ internal fun SettingsScreen(
                 modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SectionCard("Appearance") {
+                if (shown("Appearance", "theme dark light accent colour")) FoldCard("Appearance", forceOpen = needle.isNotEmpty()) {
                     Choices("Theme", ThemeMode.entries, settings.theme, { it.label }) { choice ->
                         controller.updateSettings { it.copy(theme = choice) }
                     }
@@ -62,7 +83,7 @@ internal fun SettingsScreen(
                         controller.updateSettings { it.copy(accent = choice) }
                     }
                 }
-                SectionCard("Browsing") {
+                if (shown("Browsing", "view list grid sort order folders hidden thumbnails extensions open files viewer")) FoldCard("Browsing", forceOpen = needle.isNotEmpty()) {
                     Choices("View", ViewMode.entries, settings.viewMode, { it.label }) { choice ->
                         controller.updateSettings { it.copy(viewMode = choice) }
                     }
@@ -84,8 +105,12 @@ internal fun SettingsScreen(
                     Toggle("Show file extensions", settings.showExtensions) { on ->
                         controller.updateSettings { it.copy(showExtensions = on) }
                     }
+                    Toggle("Open files inside the app", settings.openInApp) { on ->
+                        controller.updateSettings { it.copy(openInApp = on) }
+                    }
+                    SupportingText("Off sends documents, media and code to other apps instead of the built-in viewers.")
                 }
-                SectionCard("Home screen") {
+                if (shown("Home screen", "dashboard sections order")) FoldCard("Home screen", forceOpen = needle.isNotEmpty()) {
                     settings.dashboard.forEachIndexed { index, entry ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(1f)) {
@@ -106,7 +131,7 @@ internal fun SettingsScreen(
                         }
                     }
                 }
-                SectionCard("Storage access and privacy") {
+                if (shown("Storage access and privacy", "permission access folders privacy")) FoldCard("Storage access and privacy", forceOpen = needle.isNotEmpty()) {
                     Text(
                         when (state.storage.fullAccess) {
                             FullAccess.GRANTED -> "File access is allowed. You can withdraw it in system settings."
@@ -121,7 +146,7 @@ internal fun SettingsScreen(
                             "analytics or network feature.",
                     )
                 }
-                SectionCard("History") {
+                if (shown("History", "recent searches favourites clear")) FoldCard("History", forceOpen = needle.isNotEmpty()) {
                     SupportingText("Favourites, recently opened files and searches are stored only on this device.")
                     OutlinedButton(onClick = controller::clearRecent, enabled = state.library.recent.isNotEmpty()) {
                         Text("Clear recently opened")
@@ -131,7 +156,7 @@ internal fun SettingsScreen(
                         enabled = state.library.searches.isNotEmpty(),
                     ) { Text("Clear search history") }
                 }
-                SectionCard("About") {
+                if (shown("About", "version brand")) FoldCard("About", forceOpen = needle.isNotEmpty()) {
                     Image(
                         painter = brandPainter(),
                         contentDescription = null,
@@ -139,7 +164,7 @@ internal fun SettingsScreen(
                     )
                     Text("Fountain Archives $versionName")
                     Text("${platform.kind.label}: ${platform.osDescription}")
-                    SupportingText("By FountainPDL. Archive tools and file operations are not included yet.")
+                    SupportingText("By FountainPDL. Files, archives, viewers and editors work without needing other apps.")
                 }
             }
         }
@@ -168,5 +193,24 @@ private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit)
     ) {
         Text(label, Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/** A settings group that folds away. Searching opens every matching group. */
+@Composable
+private fun FoldCard(title: String, forceOpen: Boolean, content: @Composable () -> Unit) {
+    var open by rememberSaveable(title) { mutableStateOf(true) }
+    val expanded = open || forceOpen
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable { open = !open }.testTag("fold-$title"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(if (expanded) "▴" else "▾", style = MaterialTheme.typography.titleMedium)
+            }
+            if (expanded) content()
+        }
     }
 }

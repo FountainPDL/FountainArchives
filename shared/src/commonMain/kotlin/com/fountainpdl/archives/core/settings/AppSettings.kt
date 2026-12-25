@@ -50,6 +50,8 @@ data class AppSettings(
     val listing: ListingOptions = ListingOptions(),
     val showExtensions: Boolean = true,
     val showThumbnails: Boolean = true,
+    /** Open files in the built-in viewers. When off, files go to other apps. */
+    val openInApp: Boolean = true,
     val dashboard: List<DashboardEntry> = defaultDashboard(),
 ) {
     fun moveDashboardSection(section: DashboardSection, offset: Int): AppSettings {
@@ -75,6 +77,7 @@ data class AppSettings(
         "showHidden" to listing.showHidden.toString(),
         "showExtensions" to showExtensions.toString(),
         "showThumbnails" to showThumbnails.toString(),
+        "openInApp" to openInApp.toString(),
         // "-" marks a hidden section.
         "dashboard" to dashboard.joinToString(",") { (if (it.visible) "" else "-") + it.section.name },
     )
@@ -96,6 +99,7 @@ data class AppSettings(
                 ),
                 showExtensions = flag("showExtensions", defaults.showExtensions),
                 showThumbnails = flag("showThumbnails", defaults.showThumbnails),
+                openInApp = flag("openInApp", defaults.openInApp),
                 dashboard = decodeDashboard(values["dashboard"]),
             )
         }

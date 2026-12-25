@@ -88,7 +88,7 @@ internal class ItemHost(
             return
         }
         val parent = hit.parentTrail.lastOrNull()?.ref
-        if (controller.openInViewer(hit.item, parent, controller.currentFolderItems(), canShowImages = actions.thumbnails != null, canEmbed = actions.embedded?.supports(hit.item) == true)) {
+        if (controller.state.value.settings.openInApp && controller.openInViewer(hit.item, parent, controller.currentFolderItems(), canShowImages = actions.thumbnails != null, canEmbed = actions.embedded?.supports(hit.item) == true)) {
             controller.recordOpened(hit)
             return
         }
