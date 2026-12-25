@@ -68,7 +68,7 @@ import kotlinx.coroutines.delay
 internal fun BrowseScreen(state: AppUiState, host: ItemHost) {
     val folder = state.folder
     Column(Modifier.fillMaxSize()) {
-        if (state.archive == null && state.selection.isEmpty()) TabStrip(state, host.controller)
+        if (state.archive == null && state.selection.isEmpty() && state.tabStripOpen) TabStrip(state, host.controller)
         val other = state.splitTab?.let { id -> state.tabs.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }
         if (other == null || state.archive != null) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -200,7 +200,18 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
         if (state.selection.isNotEmpty()) {
             SelectionHeader(state, host)
         } else {
-            ScreenHeader(folder.trail.last().name, onBack = { controller.back() }) {
+            ScreenHeader(
+                folder.trail.last().name,
+                onBack = { controller.back() },
+                onTitleClick = { storageOpen = !storageOpen },
+                titleSuffix = "▾",
+            ) {
+                // A small arrow brings the tabs in and out; the number says how many tabs are open.
+                IconAction(
+                    if (state.tabStripOpen) FountainIcons.Up else FountainIcons.Down,
+                    if (state.tabStripOpen) "Hide tabs" else "Show tabs (${state.tabs.size} open)",
+                    onClick = controller::toggleTabStrip,
+                )
                 IconAction(FountainIcons.Search, "Search this folder", onClick = controller::searchInCurrentFolder)
                 ViewMenu(settings, host)
                 SortMenu(settings, host)
@@ -422,9 +433,64 @@ private fun Items(
                     selecting = selecting,
                     onLongClick = { longPress(item) },
                     longClickLabel = longLabel,
+                    menuItems = { close -> RowMenu(item, state, host, close) },
                 )
             }
         }
+    }
+}
+
+/** What can be done to one row, without selecting it first. Details is in here too. */
+@Composable
+private fun RowMenu(item: FileItem, state: AppUiState, host: ItemHost, close: () -> Unit) {
+    val controller = host.controller
+    DropdownMenuItem(text = { Text("Open") }, onClick = {
+        close()
+        if (item.isDirectory) controller.openChild(item) else controller.hitFor(item)?.let(host::open)
+    })
+    if (state.canModify) {
+        DropdownMenuItem(text = { Text("Select") }, onClick = {
+            close()
+            controller.toggleSelected(item)
+        })
+    }
+    DropdownMenuItem(text = { Text("Details") }, onClick = {
+        close()
+        controller.hitFor(item)?.let(host::showDetails)
+    })
+    if (state.canModify) {
+        DropdownMenuItem(text = { Text("Rename") }, onClick = {
+            close()
+            host.dialog = EditDialog.Rename(item)
+        })
+        DropdownMenuItem(text = { Text("Copy") }, onClick = {
+            close()
+            controller.clearSelection()
+            controller.toggleSelected(item)
+            controller.copySelection()
+        })
+        DropdownMenuItem(text = { Text("Cut") }, onClick = {
+            close()
+            controller.clearSelection()
+            controller.toggleSelected(item)
+            controller.cutSelection()
+        })
+        DropdownMenuItem(text = { Text("Delete") }, onClick = {
+            close()
+            host.dialog = EditDialog.ConfirmDelete(listOf(item))
+        })
+    }
+    if (state.canCreateArchives) {
+        DropdownMenuItem(text = { Text("Compress…") }, onClick = {
+            close()
+            host.dialog = EditDialog.Compress(listOf(item))
+        })
+    }
+    if (!item.isDirectory && host.actions.canShare) {
+        DropdownMenuItem(text = { Text("Share") }, onClick = {
+            close()
+            host.share(listOf(item))
+        })
     }
 }
 
@@ -603,7 +669,7 @@ private fun StorageStrip(
 ) {
     val space = state.storage.locations.firstOrNull { it.id == locationId }?.space
     val hasSpace = space != null && space.totalBytes > 0
-    if (!hasSpace && !expanded) return
+    if (!expanded) return
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("storage-strip")) {
         Column(Modifier.fillMaxWidth().clickable { onExpanded(!expanded) }) {
             if (space != null && hasSpace) {

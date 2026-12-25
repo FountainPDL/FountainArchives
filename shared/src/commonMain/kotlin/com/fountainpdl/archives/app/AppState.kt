@@ -143,6 +143,8 @@ data class AppUiState(
     val activeTab: Int = 0,
     /** Id of the tab shown in the second pane when the screen is split. */
     val splitTab: Long? = null,
+    /** The tab strip is tucked away until the small arrow in the header is tapped. */
+    val tabStripOpen: Boolean = false,
 ) {
     val canGoBack: Boolean get() = destination != Destination.HOME || page != null || selection.isNotEmpty() || archive != null || viewer != null
 }

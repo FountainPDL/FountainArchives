@@ -48,8 +48,20 @@ class AndroidActions(
     override val embedded = com.fountainpdl.archives.platform.AndroidEmbeddedViewers(activity)
 
     override fun openFile(item: FileItem): String? {
-        if (FileCategory.fromFileName(item.name) == FileCategory.APP_PACKAGE) {
-            return "Installing app packages is not supported yet."
+        val isApk = item.name.substringAfterLast('.', "").lowercase() == "apk"
+        if (isApk && !activity.packageManager.canRequestPackageInstalls()) {
+            // Android asks for this once per app: allow installs from Fountain Archives, then tap the file again.
+            return try {
+                activity.startActivity(
+                    Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")),
+                )
+                "Allow installs from this app, go back, then tap the file again."
+            } catch (_: ActivityNotFoundException) {
+                "Installing apps is blocked on this device."
+            }
+        }
+        if (FileCategory.fromFileName(item.name) == FileCategory.APP_PACKAGE && !isApk) {
+            return "Only .apk files can be installed. Other app bundles need a bundle installer."
         }
         return try {
             val uri = when (val ref = item.ref) {
@@ -58,14 +70,14 @@ class AndroidActions(
                     DocumentsContract.buildDocumentUriUsingTree(Uri.parse(ref.treeUri), ref.documentId)
             }
             val extension = item.name.substringAfterLast('.', "").lowercase()
-            val type = item.mimeType
+            val type = if (isApk) "application/vnd.android.package-archive" else item.mimeType
                 ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
                 ?: "*/*"
             // Only this one file is shared, read-only, with the app that opens it.
             activity.startActivity(
                 Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, type)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
             )
             null
         } catch (_: ActivityNotFoundException) {

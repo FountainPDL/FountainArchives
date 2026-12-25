@@ -111,7 +111,8 @@ class AppUiTest {
         onNodeWithText("Test drive").performClick()
         onNodeWithText("notes.txt").assertExists()
 
-        onNodeWithContentDescription("Details of notes.txt").performClick()
+        onNodeWithContentDescription("Actions for notes.txt").performClick()
+        onNodeWithText("Details").performClick()
         onNodeWithText("12 B (12 bytes)").assertExists()
         onNodeWithText("Add to favourites").performScrollTo().performClick()
         onNodeWithText("Close").performClick()

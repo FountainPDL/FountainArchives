@@ -76,6 +76,8 @@ internal fun spaceText(space: SpaceInfo): String =
 internal fun ScreenHeader(
     title: String,
     onBack: (() -> Unit)? = null,
+    onTitleClick: (() -> Unit)? = null,
+    titleSuffix: String? = null,
     actions: @Composable () -> Unit = {},
 ) {
     Row(
@@ -88,11 +90,12 @@ internal fun ScreenHeader(
             Spacer(Modifier.width(8.dp))
         }
         Text(
-            text = title,
+            text = title + if (titleSuffix != null) "  $titleSuffix" else "",
             style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() },
+            modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }
+                .let { if (onTitleClick != null) it.clickable(onClick = onTitleClick).testTag("header-title") else it },
         )
         actions()
     }

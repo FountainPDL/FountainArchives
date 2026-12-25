@@ -238,6 +238,8 @@ class AppController(
 
     private var nextTabId = 1L
 
+    fun toggleTabStrip() = mutableState.update { it.copy(tabStripOpen = !it.tabStripOpen) }
+
     /** Opens another tab at the folder being shown, and switches to it. */
     fun newTab() {
         val current = state.value
@@ -249,7 +251,7 @@ class AppController(
             val saved = s.tabs.toMutableList()
             saved[s.activeTab] = saved[s.activeTab].copy(folder = s.folder)
             saved.add(s.activeTab + 1, BrowserTab(nextTabId++, s.folder))
-            s.copy(tabs = saved, activeTab = s.activeTab + 1, selection = emptySet(), destination = Destination.BROWSE, archive = null)
+            s.copy(tabs = saved, activeTab = s.activeTab + 1, selection = emptySet(), destination = Destination.BROWSE, archive = null, tabStripOpen = true)
         }
     }
 

@@ -25,6 +25,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -178,6 +180,7 @@ internal fun ItemRow(
     selecting: Boolean = false,
     onLongClick: () -> Unit = onDetails,
     longClickLabel: String = "Details",
+    menuItems: (@Composable (close: () -> Unit) -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -204,7 +207,20 @@ internal fun ItemRow(
         if (selecting) {
             Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.padding(end = 16.dp))
         } else {
-            IconAction(FountainIcons.Info, "Details of ${item.name}", onClick = onDetails)
+            var open by remember { mutableStateOf(false) }
+            Box {
+                IconAction(FountainIcons.More, "Actions for ${item.name}") { open = true }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    if (menuItems != null) {
+                        menuItems { open = false }
+                    } else {
+                        DropdownMenuItem(text = { Text("Details") }, onClick = {
+                            open = false
+                            onDetails()
+                        })
+                    }
+                }
+            }
         }
     }
 }
