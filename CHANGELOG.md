@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0
+
+- Tabs are tucked away: a small arrow in the header shows or hides the tab strip.
+- The storage panel opens when you tap the folder name (or pull the list down) instead of always showing.
+- Each row has a ⋮ menu: Open, Select, Details, Rename, Copy, Cut, Delete, Compress, Share.
+- APK files can be installed from the app. The first time, Android asks you to allow installs from Fountain Archives.
+
 ## 0.13.2
 
 - Pulling a folder down now does both: it reloads the folder and opens the list of every storage with its free
