@@ -160,6 +160,7 @@ class AppUiTest {
         onNodeWithText("Test drive").performClick()
         onNodeWithText("notes.txt").assertExists()
 
+        controller.toggleTabStrip()
         onNodeWithTag("tab-new").performClick()
         assertEquals(2, controller.state.value.tabs.size)
         onNodeWithText("Projects").performClick()
@@ -191,6 +192,7 @@ class AppUiTest {
             controller.openLocation(controller.state.value.storage.locations.first { it.id == "home" })
             waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("a.txt").assertExists() }.isSuccess }
 
+            controller.toggleTabStrip()
             onNodeWithTag("tab-split").performClick()
             assertEquals(2, controller.state.value.tabs.size)
             waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("a.txt").fetchSemanticsNodes().size == 2 }
