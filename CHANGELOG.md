@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0
+
+- Settings: a search box at the top, groups that fold away, and a new "Open files inside the app" switch
+  (turn it off to send files to other apps instead of the built-in viewers).
+
 ## 0.14.1
 
 - Pulling a folder down only refreshes it. The storage panel opens from the folder name.
