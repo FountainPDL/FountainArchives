@@ -233,8 +233,6 @@ private fun FolderView(folder: OpenFolder, state: AppUiState, host: ItemHost) {
             // A short minimum so a fast reload still shows that something happened.
             onRefresh = {
                 refreshing = true
-                // Pulling down both reloads the folder and shows every storage with its free space.
-                storageOpen = true
                 controller.refreshFolder()
                 scope.launch {
                     kotlinx.coroutines.delay(800)

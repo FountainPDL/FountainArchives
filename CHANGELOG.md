@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.1
+
+- Pulling a folder down only refreshes it. The storage panel opens from the folder name.
+
 ## 0.14.0
 
 - Tabs are tucked away: a small arrow in the header shows or hides the tab strip.
